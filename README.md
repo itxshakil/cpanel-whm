@@ -380,6 +380,10 @@ Set `WHM_LOG_CHANNEL=stack` to log every call: function, connection, duration an
 
 With spatie/laravel-health, add `WhmCheck::new()->failWhenTokenExpiresWithin(7)` to your checks.
 
+## AI coding agents
+
+With [Laravel Boost](https://laravel.com/docs/boost), `php artisan boost:install` (or `boost:update`) gives your coding agent this package's guidelines and its `cpanel-whm-development` skill, so it uses the typed methods, tests with `Whm::fake()` and handles errors properly. The skill also covers what to watch for when you let an agent in your own app reach WHM.
+
 ## Stability and versioning
 
 The package follows [semantic versioning](https://semver.org/). Only a major release breaks the public API. Coming from 0.5? See [UPGRADING.md](https://github.com/itxshakil/cpanel-whm/blob/main/UPGRADING.md).
