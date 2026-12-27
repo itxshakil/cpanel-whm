@@ -49,7 +49,7 @@ final class ReadOnlyTest extends TestCase
         yield 'function with a query' => [static fn () => Whm::call('listaccts?x=1')];
         yield 'UAPI' => [static fn () => Whm::asUser('acme')->email()->delete('info@acme.example')];
         yield 'UAPI through cpanel' => [static fn () => Whm::call('cpanel', ['cpanel_jsonapi_apiversion' => 3, 'cpanel_jsonapi_module' => 'Email', 'cpanel_jsonapi_func' => 'add_pop'])];
-        yield 'API 2' => [static fn () => Whm::asUser('acme')->api2('Cron', 'listcron')];
+        yield 'API 2' => [static fn () => Whm::asUser('acme')->api2('Cron', 'add_line')];
         yield 'upload' => [static fn () => Whm::asUser('acme')->files()->upload(__FILE__)];
         yield 'login link' => [static fn () => Whm::sessions()->create('acme')];
         yield 'batch' => [static fn () => Whm::batch()->add('version')->add('removeacct', ['user' => 'acme'])->send()];

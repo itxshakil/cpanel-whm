@@ -94,7 +94,7 @@ final class FunctionsCommand extends Command
                 continue;
             }
 
-            $rows[] = [$function, $method, $entry[1] ?? '(not in cPanel\'s published spec)'];
+            $rows[] = [$function, $method, $entry[1] ?? '(not in cPanel\'s '.FunctionCatalog::WHM_SPEC_VERSION.' spec, which this package was built from)'];
         }
 
         $this->table(['Function', 'Method', 'What it does'], $this->filter($rows, $search));

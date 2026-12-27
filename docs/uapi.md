@@ -100,6 +100,7 @@ try {
 ```php
 $files = Whm::asUser('acme')->files();
 
+// use Itxshakil\CpanelWhm\Data\Upload;
 $files->list('public_html', hidden: true);            // Collection<FileEntry>
 $files->read('public_html/robots.txt');
 $files->write('public_html/robots.txt', "User-agent: *\n");

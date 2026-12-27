@@ -139,7 +139,7 @@ final readonly class ConnectionConfig implements JsonSerializable
 
         // WHM defaults to root. A cPanel token has no such default: it belongs to one account.
         if ($cpanel && $user === '') {
-            throw InvalidConfiguration::missing($name, 'user', "the connection's 'user'");
+            throw InvalidConfiguration::missing($name, 'user', 'WHM_USER');
         }
 
         [$scheme, $host, $port] = self::parseHost($name, $rawHost, $cpanel);

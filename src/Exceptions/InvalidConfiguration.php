@@ -19,7 +19,7 @@ final class InvalidConfiguration extends WhmException
     public static function missing(string $connection, string $key, string $env): self
     {
         $exception = new self("WHM connection [{$connection}] has no {$key}.");
-        $exception->hintText = "Set {$env} in .env, or run php artisan whm:install.";
+        $exception->hintText = "Set the connection's '{$key}' ({$env} in .env), or in Laravel run php artisan whm:install.";
 
         return $exception;
     }

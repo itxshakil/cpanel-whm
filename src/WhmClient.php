@@ -205,12 +205,13 @@ final class WhmClient implements WhmClientContract
             $key = $this->cacheKeyPrefix($store).':'.$function.':'.hash('xxh128', serialize($sorted));
             $cached = $store->get($key);
 
-            if ($cached instanceof WhmResponse) {
-                return $cached;
+            if (is_array($cached) && is_array($cached['data'] ?? null) && is_array($cached['metadata'] ?? null) && is_int($cached['status'] ?? null)) {
+                return new WhmResponse($cached['data'], $cached['metadata'], $cached['status']);
             }
 
             $response = $this->send($function, $params, $method, $timeout, $readOnly, $json);
-            $store->put($key, $response, $this->cacheTtl);
+            // An array: Laravel 13 apps don't read objects back from the cache by default.
+            $store->put($key, ['data' => $response->data, 'metadata' => $response->metadata, 'status' => $response->status], $this->cacheTtl);
 
             return $response;
         }
@@ -220,7 +221,7 @@ final class WhmClient implements WhmClientContract
         // A change makes this server's cached reads stale (a new account, a suspension, ...).
         // WHM has already made the change by now. A cache store that is down must
         // not turn it into a failure, or the caller retries a change that worked.
-        if (! $readOnly) {
+        if (Changes::made($function, $params)) {
             try {
                 $this->flushCache();
             } catch (Throwable $throwable) {
@@ -247,7 +248,11 @@ final class WhmClient implements WhmClientContract
 
         // Bumping a generation number drops every cached read for this server at
         // once, on any cache store, without knowing the keys.
-        $this->cache->store($this->cacheStore)->increment($this->generationKey());
+        $store = $this->cache->store($this->cacheStore);
+
+        // The database store can't increment a key that isn't there.
+        $store->add($this->generationKey(), 0);
+        $store->increment($this->generationKey());
     }
 
     public function cache(int|DateInterval|DateTimeInterface $ttl, ?string $store = null): static
@@ -414,7 +419,7 @@ final class WhmClient implements WhmClientContract
     {
         $generation = $store->get($this->generationKey());
 
-        return $this->cachePrefix.':'.$this->config->name.':'.$this->serverHash().':g'.(is_int($generation) ? $generation : 0);
+        return $this->cachePrefix.':'.$this->config->name.':'.$this->serverHash().':g'.(is_numeric($generation) ? (int) $generation : 0);
     }
 
     private function generationKey(): string

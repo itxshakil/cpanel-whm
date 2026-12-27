@@ -37,14 +37,17 @@ final readonly class CreatedAccount
      */
     public function __debugInfo(): array
     {
+        // WHM's own output repeats the password.
+        $response = $this->response->redacted();
+
         return [
             'username' => $this->username,
             'domain' => $this->domain,
             'ip' => $this->ip,
             'package' => $this->package,
             'nameservers' => $this->nameservers,
-            'rawOutput' => $this->rawOutput,
-            'response' => $this->response,
+            'rawOutput' => $response->rawOutput(),
+            'response' => $response,
             'password' => $this->password === null ? null : '[REDACTED]',
             'recovered' => $this->recovered,
         ];

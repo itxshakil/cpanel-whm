@@ -91,6 +91,10 @@ class WhmHttpError extends WhmException
 
     public function hint(): ?string
     {
+        if ($this->function === 'create_user_session' && str_starts_with($this->getMessage(), 'Could not sign in')) {
+            return 'The login WHM gives must be on https and port 2083 (http and 2082 when WHM is called over http), and this app must be able to reach that port on the same host.';
+        }
+
         if ($this->getMessage() !== '' && str_contains($this->getMessage(), 'not JSON')) {
             return 'This usually means the host points at a login page or proxy, not WHM. Check the host and port (2087).';
         }

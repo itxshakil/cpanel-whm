@@ -20,6 +20,33 @@ use Itxshakil\CpanelWhm\Data\Value;
 final class Changes
 {
     /**
+     * Reads that cPanel's documentation marks as changes, or doesn't mark at all.
+     * Only functions that plainly return something are listed. They are still
+     * never cached or retried.
+     *
+     * @var list<string>
+     */
+    private const array READS = [
+        'backup_date_list',
+        'backup_user_list',
+        'fetch_ssl_vhosts',
+        'WebApp::fetch_logs',
+        'WebApp::get_available',
+        'WebApp::has_feature',
+        'WebApp::list',
+        'WebsiteBackup::list_backups',
+        'WebsiteBackup::list_operations',
+        'WebsiteBackup::operation_status',
+    ];
+
+    /**
+     * cPanel API 2 has no such documentation, so every other function of it counts as a change.
+     *
+     * @var list<string>
+     */
+    private const array API_2_READS = ['Cron::listcron'];
+
+    /**
      * @param  array<string, mixed>  $params  the normalised parameters of the call
      */
     public static function made(string $function, array $params): bool
@@ -31,10 +58,14 @@ final class Changes
         $uapi = self::uapiFunction($function, $params);
 
         if ($uapi !== null) {
-            return ! (FunctionCatalog::uapi($uapi[0], $uapi[1])['readOnly'] ?? false);
+            return ! (FunctionCatalog::uapi($uapi[0], $uapi[1])['readOnly'] ?? false) && ! in_array("{$uapi[0]}::{$uapi[1]}", self::READS, true);
         }
 
-        return ! FunctionCatalog::isReadOnly($function);
+        if ($function === 'cpanel' && Value::string($params['cpanel_jsonapi_apiversion'] ?? null) === '2') {
+            return ! in_array(Value::string($params['cpanel_jsonapi_module'] ?? null).'::'.Value::string($params['cpanel_jsonapi_func'] ?? null), self::API_2_READS, true);
+        }
+
+        return ! FunctionCatalog::isReadOnly($function) && ! in_array($function, self::READS, true);
     }
 
     /**

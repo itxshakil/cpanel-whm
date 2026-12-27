@@ -19,10 +19,10 @@ use Throwable;
 final class WhmConnectionFailed extends WhmException
 {
     /**
-     * cURL errors raised after the request was sent: 28 without "Connection"
+     * cURL errors raised after the request was sent: 18 (a reply cut short), 28 without "Connection"
      * or "Resolving" (a read timeout), 52 (empty reply) and 56 (receive failure).
      */
-    private const string AFTER_SENDING = '/cURL error (?:28: (?!Connection|Resolving)|52:|56:)/i';
+    private const string AFTER_SENDING = '/cURL error (?:18:|28: (?!Connection|Resolving)|52:|56:)/i';
 
     private function __construct(string $message, private readonly bool $mayHaveReachedServer, ?TransportFailure $previous = null, private readonly string $port = '2087')
     {
@@ -90,6 +90,10 @@ final class WhmConnectionFailed extends WhmException
     {
         if ($this->mayHaveReachedServer) {
             return 'WHM did not answer in time, but it may have received the call and acted on it. Check whether the change was made before repeating it; for slow functions, raise the timeout.';
+        }
+
+        if (in_array($this->curlError(), [51, 60, 77, 90], true)) {
+            return 'The certificate was not trusted. For a self-signed or private one, set WHM_CA_BUNDLE to its file, or WHM_PINNED_PUBLIC_KEY to the pin php artisan whm:doctor prints; both are also keys of the connection.';
         }
 
         return "Check the host and that port {$this->port} is open to this server (firewall, cPHulk). Run php artisan whm:doctor for a step-by-step check.";

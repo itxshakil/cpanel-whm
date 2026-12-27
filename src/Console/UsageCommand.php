@@ -27,7 +27,14 @@ final class UsageCommand extends Command
     public function handle(): int
     {
         $option = $this->option('threshold');
-        $threshold = is_numeric($option) ? max(0.0, (float) $option) : 90.0;
+
+        if (! is_numeric($option)) {
+            $this->components->error('The --threshold must be a number, such as 90.');
+
+            return self::INVALID;
+        }
+
+        $threshold = max(0.0, (float) $option);
         $shownThreshold = self::number($threshold).'%';
 
         try {

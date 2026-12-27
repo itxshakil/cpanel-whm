@@ -158,7 +158,7 @@ final class UserEmailAndMysqlTest extends TestCase
     public function forwarders_are_listed_added_and_removed(): void
     {
         $fake = Whm::fake(['uapi_cpanel' => static fn (WhmRequest $r) => $r->params['cpanel.function'] === 'list_forwarders'
-            ? Whm::uapi([['forward' => 'info@acme.example', 'dest' => 'ops@example.com']])
+            ? Whm::uapi([['dest' => 'info@acme.example', 'forward' => 'ops@example.com']])
             : Whm::uapi()]);
         $email = Whm::asUser('acme')->email();
 

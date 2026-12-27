@@ -2,10 +2,18 @@
 
 ## From 0.5 to 1.0
 
+```bash
+composer require itxshakil/cpanel-whm:^1.0
+```
+
 Most apps need no change. Check these:
 
 - **`asUser()->backups()->list()` returns `AccountBackup` objects**, not date strings.
-  Use `->pluck('date')` for the old list.
+  Use `->pluck('date')->unique()->values()` for the old list.
+- **`email()->forwarders()` had `address` and `destination` swapped.**
+  They are now the right way round, so remove any code that swapped them back.
+- **`Whm::cache()` now works on the database, Redis and new Laravel 13 default stores.**
+  It used to keep old data after a change, or cache nothing at all.
 - **`accounts()->modify()` can throw `AccountChangeRefused`** when WHM reports success but warns that it refused a change.
   It extends `WhmCommandFailed`, and `AccountModified` no longer fires for such a call.
 - **`AccountNotFound` is thrown in more cases**: WHM's "because they do not exist" and "is not a valid username on this system" used to be a plain `WhmCommandFailed`, which it extends.

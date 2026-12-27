@@ -19,9 +19,10 @@ final readonly class EmailForwarder
      */
     public static function fromArray(array $row): self
     {
+        // cPanel's names read the other way round: "dest" is the address mail is sent to.
         return new self(
-            address: Value::string($row['forward'] ?? null) ?? '',
-            destination: Value::string($row['dest'] ?? null) ?? '',
+            address: Value::string($row['dest'] ?? null) ?? '',
+            destination: Value::string($row['forward'] ?? null) ?? '',
         );
     }
 }

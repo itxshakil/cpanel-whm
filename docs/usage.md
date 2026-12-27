@@ -1,6 +1,6 @@
 # Accounts, suspensions, packages and sessions
 
-All examples use the facade. The same methods exist on an injected `Itxshakil\CpanelWhm\Contracts\WhmClient` and on `Whm::connection('name')`.
+All examples use the facade, `Itxshakil\CpanelWhm\Facades\Whm`. Classes you pass in (`NewAccount`, `DnsRecord`, `Upload`, ...) are in `Itxshakil\CpanelWhm\Data`, `Filter` is in `Support`, `SearchType` and `SessionService` are in `Enums`, and events are in `Events`. The same methods exist on an injected `Itxshakil\CpanelWhm\Contracts\WhmClient` and on `Whm::connection('name')`.
 
 ## What methods return
 
@@ -9,9 +9,9 @@ Every module follows the same rule:
 - Reads return typed objects or collections (`Account`, `Collection<Package>`, `DnsZone`, ...).
 - Creates return a typed object for what was created: `CreatedAccount`, `CreatedToken`, `LoginSession`, `InstalledCertificate`.
 - Changes that produce a value you need return that value: the new zone serial from DNS edits, the name WHM saved a package under, the pkgacct session id, the AutoSSL process id.
-- Every other change returns WHM's `WhmResponse`, so you can read `warnings()`: WHM can report success while refusing part of a request.
+- Most other changes return WHM's `WhmResponse`, so you can read `warnings()`: WHM can report success while refusing part of a request.
 
-Failures always throw a `WhmException`; no method signals failure through its return value.
+A failed call always throws a `WhmException`, and arguments that can't be right (an empty path, a malformed cron schedule) throw an `InvalidArgumentException` before anything is sent. No method signals failure through its return value.
 
 ## Accounts
 
@@ -24,6 +24,7 @@ Failures always throw a `WhmException`; no method signals failure through its re
 | `find(string $user)` | `accountsummary` | `?Account` (null when it does not exist) |
 | `exists(string $user)` | `accountsummary` | `bool` |
 | `isUsernameAvailable(string $username)` | local rules, then `verify_new_username` | `bool` |
+| `suggestUsername(string $from, ?Closure $isTaken = null)` | local rules, then `verify_new_username` | `string`: a free name made from an email address or domain |
 | `changePassword(string $user, string $password, bool $syncDatabasePasswords = false)` | `passwd` (POST) | `WhmResponse` |
 | `changePackage(string $user, string $package)` | `changepackage` | `WhmResponse` |
 | `modify(string $user, array $changes)` | `modifyacct` (POST) | `WhmResponse` |
@@ -52,7 +53,7 @@ Typed overrides of the package's settings for this one account: `customIp` (a sp
 
 `CreatedAccount` has `username` (the one WHM assigned: it can differ from the one you asked for), `domain`, `ip`, `package`, `nameservers`, `rawOutput` (WHM's creation log), the full `response` and `password`. Store `username`, not your input.
 
-Without a password (in `password:` or `extra`), a 24-character one with lowercase, uppercase, digits and symbols is generated, because WHM does not return a password it generates itself. `$created->password` is the password the account was created with, given or generated. It is masked when the object is dumped, and the `AccountCreated` event's copy has none.
+Without a password (in `password:` or `extra`), a 24-character one with lowercase, uppercase, digits and symbols is generated, because WHM does not return a password it generates itself. `$created->password` is the password the account was created with, given or generated. It is masked when the object is dumped, but not in `json_encode()`: don't return the object from a controller. And the `AccountCreated` event's copy has none.
 
 To send exactly what you give, with no local username rules, no domain lowercasing and no generated password, use `(new NewAccount(...))->asGiven()`. WHM then does its own validation, and without a password it generates one you won't get back (`$created->password` is null).
 
@@ -153,6 +154,9 @@ Whm::dns()->add('acme.example',
     DnsRecord::txt('@', 'v=spf1 include:_spf.example.com ~all'),
     DnsRecord::mx('@', 10, 'mail.acme.example.'),
 );
+
+// The add changed the zone's serial: read it again before the next edit.
+$zone = Whm::dns()->zone('acme.example');
 
 // first() returns null when there's no such record.
 if (($www = $zone->first('www', 'A')) !== null) {
@@ -310,7 +314,7 @@ The hand-written modules dispatch these after WHM confirms the change:
 | `AccountSuspended` | `suspensions()->suspend()` | `suspendacct` | `connection`, `user`, `reason`, `locked` |
 | `AccountUnsuspended` | `suspensions()->unsuspend()` | `unsuspendacct` | `connection`, `user` |
 | `AccountPackageChanged` | `accounts()->changePackage()` | `changepackage` | `connection`, `user`, `package` |
-| `AccountModified` | `accounts()->modify()` | `modifyacct` | `connection`, `user`, `changes` (the `modifyacct` parameters, secrets redacted) |
+| `AccountModified` | `accounts()->modify()`, `changePrimaryDomain()`, `rename()`, `changeIp()` | `modifyacct`, `setsiteip` | `connection`, `user`, `changes` (the `modifyacct` parameters, secrets redacted) |
 | `AccountPasswordChanged` | `accounts()->changePassword()` | `passwd` | `connection`, `user` (never the password) |
 | `DnsZoneChanged` | `dns()->add()`, `update()`, `remove()`, `edit()` | `mass_edit_dns_zone` | `connection`, `zone`, `serial`, `added`, `edited`, `removed` |
 

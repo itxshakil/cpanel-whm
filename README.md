@@ -166,6 +166,7 @@ $mailbox = Whm::asUser('acme')->email()->create('info@acme.example', quotaMegaby
 $mailbox->password;    // generated when you pass none
 
 Whm::asUser('acme')->mysql()->createDatabase('acme_shop');
+Whm::asUser('acme')->mysql()->createUser('acme_app');      // ->password: generated when you pass none
 Whm::asUser('acme')->mysql()->grant('acme_app', 'acme_shop');
 
 Whm::asUser('acme')->email()->list(page: 2, perPage: 50);   // UAPI pagination; also mysql()->databases() and users()
@@ -179,10 +180,15 @@ Whm::asUser('acme')->cron()->add('0 3 * * *', 'php ~/backup.php');
 
 ### With a cPanel token, without WHM
 
-Give a connection `'api' => 'cpanel'`, the account's name and its own API token (cPanel › Manage API Tokens), and use the same helpers:
+Add a connection with `'api' => 'cpanel'`, the account's name and its own API token (cPanel › Manage API Tokens), and use the same helpers:
 
 ```php
-Whm::cpanel('acme')->email()->list();
+// config/cpanel-whm.php, under 'connections'
+'my-site' => ['api' => 'cpanel', 'host' => 'server.example.com', 'user' => 'acme', 'token' => env('MY_SITE_TOKEN')],
+```
+
+```php
+Whm::cpanel('my-site')->email()->list();                    // the connection's name
 ```
 
 ### Read-only connections
@@ -196,9 +202,13 @@ use Itxshakil\CpanelWhm\WhmClient;
 
 $whm = WhmClient::connect(['host' => 'server.example.com', 'token' => $token]);
 $whm->accounts()->list();
+
+// one cPanel account's own token
+$account = WhmClient::connect(['api' => 'cpanel', 'host' => 'server.example.com', 'user' => 'acme', 'token' => $token])->asUser('acme');
+$account->files()->upload('/tmp/site.zip', 'public_html');
 ```
 
-Artisan commands, `Whm::fake()` and the facade need Laravel. Everything else works the same.
+The modules, typed results, errors and read-only mode work the same. The facade, `Whm::fake()`, `Whm::cpanel()`, named connections and Artisan commands need Laravel, and `cache()` needs a Laravel cache factory passed to `connect()`.
 
 ### DNS, domains, usage, backups, resellers, SSL, tokens
 
