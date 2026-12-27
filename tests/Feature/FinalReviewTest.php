@@ -18,6 +18,7 @@ use Itxshakil\CpanelWhm\Facades\Whm;
 use Itxshakil\CpanelWhm\Tests\Fixtures\Responses;
 use Itxshakil\CpanelWhm\Tests\TestCase;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\Process\Process;
 
 final class FinalReviewTest extends TestCase
 {
@@ -46,13 +47,8 @@ final class FinalReviewTest extends TestCase
     public function dump_hides_secrets_with_the_dumper_laravel_already_built(): void
     {
         // A separate process: this one has long since registered everything.
-        $code = <<<'PHP'
-            require $argv[1];
-            dump('a dumper built before any connection exists');
-            dump(Itxshakil\CpanelWhm\WhmClient::connect(['host' => 'a.example', 'token' => 'SECRET-TOKEN']));
-            dump(new Itxshakil\CpanelWhm\Data\NewAccount('acme', 'acme.example', password: 'SECRET-PASS'));
-            PHP;
-        $output = (string) shell_exec(escapeshellarg(PHP_BINARY).' -r '.escapeshellarg($code).' '.escapeshellarg(dirname(__DIR__, 2).'/vendor/autoload.php').' 2>&1');
+        $process = new Process([PHP_BINARY, dirname(__DIR__).'/Fixtures/dump.php']);
+        $output = $process->mustRun()->getOutput();
 
         self::assertStringContainsString('acme.example', $output);
         self::assertStringNotContainsString('SECRET', $output);
