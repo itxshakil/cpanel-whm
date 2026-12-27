@@ -6,6 +6,45 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-27
+
+The first stable release. Only a major version breaks the public API from here on. [UPGRADING.md](UPGRADING.md) lists what to check when you come from 0.5.
+
+### Added
+- `asUser()->files()`: list, read, write, upload, unpack, trash and delete. `delete()` and `trash()` refuse the home directory itself and anything outside it.
+- `asUser()->domains()` (aliases and addon domains), `webApps()`, `cron()`, `ftp()`, `resourceUsage()` and `backups()->toScp()`.
+- `asUser()->session()`: UAPI and API 2 calls straight to cPanel, signed in with a one-time login. Uploads, unpacking, trash, JSON bodies and web app deploys use it on their own.
+- `Whm::cpanel()` and `'api' => 'cpanel'` connections, for one account's own API token without WHM access.
+- `callJson()`, `uapiJson()` and `Data\Upload` for the functions that take a JSON body or a file, and `api2()` for cPanel API 2.
+- Read-only connections (`WHM_READ_ONLY`, or `read_only` per connection): every change is refused with `ReadOnlyConnection` before it is sent.
+- `WhmClient::connect()` for plain PHP. The package requires Laravel's components instead of `laravel/framework`.
+- `accounts()->suggestUsername()`, `usage()->mail()`, `Account::$uid`, `diskLimitMegabytes()` and `hasUnlimitedDisk()`.
+- `publicMessage()` on every exception, for showing to customers.
+- `Queue\FailWhenMisconfigured`: job middleware that fails at once on wrong settings.
+- A Laravel Boost skill and updated guidelines for AI coding agents.
+
+### Changed
+- `asUser()->backups()->list()` returns `AccountBackup` objects instead of date strings.
+- `accounts()->modify()` throws `AccountChangeRefused` when WHM reports success but a warning says it refused the change.
+- `AccountNotFound` is thrown for two more of WHM's wordings.
+- `WhmFunctionSucceeded` no longer fires for a few plain reads that cPanel's documentation doesn't mark as such.
+- Reads made as an account, and batches of reads, no longer empty the cache.
+- `whm:usage` refuses a `--threshold` that isn't a number.
+
+### Fixed
+- `Whm::cache()` kept old data after a change on the database and Redis stores, and cached nothing in new Laravel 13 apps.
+- `email()->forwarders()` had `address` and `destination` swapped.
+- `Whm::call('cpanel', ...)` failed on every call, because WHM answers that function without its usual envelope.
+- A cPanel API 2 call that never ran looked like an empty result; it throws `UapiCallFailed`.
+- `accounts()->search()` threw when nothing matched, and `packages()->info()` when the package was missing.
+- An answer that was cut short or isn't valid HTTP counts as "may have reached the server", so `createOrRecover()` recovers the account.
+- A certificate error's hint points to the certificate settings instead of the firewall.
+
+### Security
+- `dump()` and `dd()` no longer show API tokens, passwords, sessions or uploads.
+- File contents, web app variables, SSH passphrases, private keys and logins inside addresses are masked in events, logs and `whm:call`, inside batches too.
+- A forced GET never puts a batch, a file's text or an address with a login in the URL.
+
 ## [0.5.2] - 2026-10-19
 
 ### Fixed
