@@ -24,7 +24,9 @@ Most apps need no change. Check these:
   Calls that carry them are sent as POST. What your code gets back is unchanged.
 - **A cPanel API 2 call that never ran now throws `UapiCallFailed`**, also through `Whm::call('cpanel', ...)`.
   It used to come back looking like an empty result.
-- **If you extended `Modules\CpanelUser`** and override `uapi()`, add its new `?int $timeout = null` parameter.
+- **`WhmFunctionSucceeded` no longer fires for a few plain reads** that cPanel's documentation doesn't mark as such, for example `backups()->dates()`.
+- **`whm:usage --threshold=abc` is an error.** It used to mean 90.
+- **If you extended a module**, two methods have a new optional last parameter: `CpanelUser::uapi()` (`?int $timeout`) and `Sessions::create()` (`?string $preferredDomain`).
 - **If you implement `Contracts\WhmClient` yourself**, add the new methods.
 - **If you build `CpanelUser` yourself**, use `Whm::asUser()` instead.
 

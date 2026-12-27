@@ -22,7 +22,7 @@ final class WhmConnectionFailed extends WhmException
      * cURL errors raised after the request was sent: 18 (a reply cut short), 28 without "Connection"
      * or "Resolving" (a read timeout), 52 (empty reply) and 56 (receive failure).
      */
-    private const string AFTER_SENDING = '/cURL error (?:18:|28: (?!Connection|Resolving)|52:|56:)/i';
+    private const string AFTER_SENDING = '/cURL error (?:18:|28: (?!Connection|Resolving|SSL connection|Failed to connect)|52:|56:)/i';
 
     private function __construct(string $message, private readonly bool $mayHaveReachedServer, ?TransportFailure $previous = null, private readonly string $port = '2087')
     {

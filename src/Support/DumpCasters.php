@@ -11,6 +11,7 @@ use Itxshakil\CpanelWhm\Data\CreatedMysqlUser;
 use Itxshakil\CpanelWhm\Data\CreatedToken;
 use Itxshakil\CpanelWhm\Data\LoginSession;
 use Itxshakil\CpanelWhm\Data\NewAccount;
+use Itxshakil\CpanelWhm\Data\RemoteServer;
 use Itxshakil\CpanelWhm\Data\Upload;
 use Itxshakil\CpanelWhm\Transport\CpanelTransport;
 use Itxshakil\CpanelWhm\WhmClient;
@@ -36,30 +37,21 @@ final class DumpCasters
         CreatedToken::class,
         LoginSession::class,
         NewAccount::class,
+        RemoteServer::class,
         Upload::class,
         WhmClient::class,
         WhmRequest::class,
     ];
 
-    private static bool $registered = false;
-
     public static function register(): void
     {
-        if (self::$registered) {
-            return;
-        }
-
-        self::$registered = true;
-
         // Part of Laravel; a plain PHP project may not have it.
         if (! class_exists(AbstractCloner::class)) {
             return;
         }
 
         foreach (self::CLASSES as $class) {
-            if (method_exists($class, '__debugInfo')) {
-                AbstractCloner::$defaultCasters[$class] ??= static fn (object $object): array => method_exists($object, '__debugInfo') ? (array) $object->__debugInfo() : [];
-            }
+            AbstractCloner::$defaultCasters[$class] ??= static fn (object $object): array => method_exists($object, '__debugInfo') ? (array) $object->__debugInfo() : [];
         }
     }
 }

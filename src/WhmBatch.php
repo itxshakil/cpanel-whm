@@ -11,7 +11,6 @@ use Itxshakil\CpanelWhm\Events\WhmFunctionSucceeded;
 use Itxshakil\CpanelWhm\Exceptions\WhmException;
 use Itxshakil\CpanelWhm\Support\Changes;
 use Itxshakil\CpanelWhm\Support\Params;
-use Itxshakil\CpanelWhm\Support\Redactor;
 use SensitiveParameter;
 
 /**
@@ -115,7 +114,8 @@ final class WhmBatch
             ['function' => $function, 'params' => $commandParams] = $this->commands[$index] ?? ['function' => '', 'params' => []];
 
             if ($function !== '' && ! isset($failures[$index]) && Changes::made($function, $commandParams)) {
-                $this->client->dispatch(new WhmFunctionSucceeded($this->client->config()->name, $function, Redactor::redact($commandParams), $commandResponse->redacted()));
+                $request = new WhmRequest($this->client->config()->name, $function, $commandParams);
+                $this->client->dispatch(new WhmFunctionSucceeded($request->connection, $function, $request->redactedParams(), $request->redactedResponse($commandResponse)));
             }
         }
 

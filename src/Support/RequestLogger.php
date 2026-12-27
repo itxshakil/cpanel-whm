@@ -89,8 +89,8 @@ final readonly class RequestLogger
         if ($this->logResponses) {
             // Redacted here: a failed call's exception holds the raw answer.
             $context['response'] = match (true) {
-                $exception instanceof WhmCommandFailed => $exception->response()->redacted()->toArray(),
-                $exception instanceof UapiCallFailed => Redactor::redact([
+                $exception instanceof WhmCommandFailed => $event->request->redactedResponse($exception->response())->toArray(),
+                $exception instanceof UapiCallFailed => ($event->request->carriesFile() ? Redactor::redactFile(...) : Redactor::redact(...))([
                     'errors' => $exception->errors(),
                     'data' => $exception->result()->toArray(),
                 ]),

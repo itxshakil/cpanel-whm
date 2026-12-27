@@ -112,6 +112,9 @@ final class Redactor
                 $data[$key] = self::MASK;
             } elseif (is_array($value)) {
                 $data[$key] = self::redactFile($value);
+            } elseif (is_string($value)) {
+                // Inside a batch command.
+                $data[$key] = (string) preg_replace('/([?&]content=)[^&]*/', '$1'.self::MASK, $value);
             }
         }
 
@@ -139,9 +142,19 @@ final class Redactor
         // Query strings inside a value, such as a batch command "passwd?user=acme&password=...".
         return (string) preg_replace_callback(
             '/([?&])([^=&?\s]+)=([^&\s]*)/',
-            static fn (array $match): string => self::isSensitiveKey(rawurldecode($match[2])) && $match[3] !== self::MASK
-                ? $match[1].$match[2].'='.self::MASK
-                : $match[0],
+            static function (array $match): string {
+                [$all, $separator, $name, $argument] = $match;
+
+                if (self::isSensitiveKey(rawurldecode($name))) {
+                    return "{$separator}{$name}=".self::MASK;
+                }
+
+                // A value can be an encoded address with a login in it.
+                $decoded = rawurldecode($argument);
+                $safe = $decoded === $argument ? $argument : self::redactString($decoded);
+
+                return $safe === $decoded || $safe === $argument ? $all : "{$separator}{$name}=".rawurlencode($safe);
+            },
             $value,
         );
     }

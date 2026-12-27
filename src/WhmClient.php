@@ -216,28 +216,46 @@ final class WhmClient implements WhmClientContract
             return $response;
         }
 
-        $response = $this->send($function, $params, $method, $timeout, $readOnly, $json);
+        try {
+            $response = $this->send($function, $params, $method, $timeout, $readOnly, $json);
+        } catch (WhmConnectionFailed $whmConnectionFailed) {
+            // The change may have been made: what is cached can't be trusted.
+            if ($whmConnectionFailed->mayHaveReachedServer() && Changes::made($function, $params)) {
+                $this->flushAfterChange();
+            }
+
+            throw $whmConnectionFailed;
+        }
 
         // A change makes this server's cached reads stale (a new account, a suspension, ...).
         // WHM has already made the change by now. A cache store that is down must
         // not turn it into a failure, or the caller retries a change that worked.
         if (Changes::made($function, $params)) {
-            try {
-                $this->flushCache();
-            } catch (Throwable $throwable) {
-                // report() exists in Laravel only.
-                if (function_exists('report')) {
-                    report($throwable);
-                }
-            }
+            $this->flushAfterChange();
         }
 
         // A batch fires one per successful command instead; see WhmBatch::send().
         if ($function !== 'batch' && Changes::made($function, $params)) {
-            $this->events?->dispatch(new WhmFunctionSucceeded($this->config->name, $function, (new WhmRequest($this->config->name, $function, $params))->redactedParams(), $response->redacted()));
+            $request = new WhmRequest($this->config->name, $function, $params);
+            $this->events?->dispatch(new WhmFunctionSucceeded($request->connection, $function, $request->redactedParams(), $request->redactedResponse($response)));
         }
 
         return $response;
+    }
+
+    /**
+     * flushCache(), except that a cache store that is down is only reported.
+     */
+    private function flushAfterChange(): void
+    {
+        try {
+            $this->flushCache();
+        } catch (Throwable $throwable) {
+            // report() exists in Laravel only.
+            if (function_exists('report')) {
+                report($throwable);
+            }
+        }
     }
 
     public function flushCache(): void
@@ -497,7 +515,7 @@ final class WhmClient implements WhmClientContract
         $raw = $this->transport->send($this->config, $request);
         $response = $this->interpret($request, $raw);
 
-        $this->events?->dispatch(new WhmResponseReceived($request->redacted(), $request->carriesFile() ? $response->redactedFile() : $response->redacted(), $raw->durationMs));
+        $this->events?->dispatch(new WhmResponseReceived($request->redacted(), $request->redactedResponse($response), $raw->durationMs));
 
         return $response;
     }

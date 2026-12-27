@@ -11,6 +11,7 @@ use Itxshakil\CpanelWhm\Enums\HttpMethod;
 use Itxshakil\CpanelWhm\Exceptions\WhmException;
 use Itxshakil\CpanelWhm\Support\CuratedFunctions;
 use Itxshakil\CpanelWhm\Support\Redactor;
+use Itxshakil\CpanelWhm\WhmRequest;
 use Itxshakil\CpanelWhm\WhmResponse;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
@@ -49,7 +50,7 @@ final class CallCommand extends Command
 
         if ($this->option('dry-run') === true) {
             $config = $client->config();
-            $query = http_build_query(['api.version' => 1, ...Redactor::redact($params)]);
+            $query = http_build_query(['api.version' => 1, ...(new WhmRequest('', $function, $params))->redactedParams()]);
 
             if ($method === HttpMethod::Post) {
                 $this->line("POST {$config->endpoint($function)}");
@@ -75,7 +76,7 @@ final class CallCommand extends Command
             return $this->reportFailure($whmException);
         }
 
-        $this->print($response);
+        $this->print((new WhmRequest('', $function, $params))->redactedResponse($response));
 
         return self::SUCCESS;
     }

@@ -66,6 +66,22 @@ final readonly class WhmRequest
      */
     public function carriesFile(): bool
     {
+        if ($this->function === 'batch') {
+            // Each command is one string: "uapi_cpanel?cpanel.module=Fileman&...".
+            return array_filter($this->params, static fn (mixed $command): bool => is_string($command)
+                && preg_match('/[?&]cpanel(?:\.|_jsonapi_)module=Fileman(?:&|$)/', $command) === 1) !== [];
+        }
+
         return in_array('Fileman', [$this->params['cpanel.module'] ?? null, $this->params['cpanel_jsonapi_module'] ?? null], true);
+    }
+
+    /**
+     * This call's answer with secrets masked, a file's text included.
+     *
+     * @internal
+     */
+    public function redactedResponse(WhmResponse $response): WhmResponse
+    {
+        return $this->carriesFile() ? $response->redactedFile() : $response->redacted();
     }
 }

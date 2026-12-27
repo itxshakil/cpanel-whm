@@ -58,7 +58,10 @@
     "autoload": {
         "psr-4": {
             "Itxshakil\\CpanelWhm\\": "src/"
-        }
+        },
+        "files": [
+            "src/register.php"
+        ]
     },
     "autoload-dev": {
         "psr-4": {

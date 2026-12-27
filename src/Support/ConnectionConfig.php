@@ -61,9 +61,7 @@ final readonly class ConnectionConfig implements JsonSerializable
         public bool $allowInsecureHttp = false,
         public bool $readOnly = false,
         public ApiKind $api = ApiKind::Whm,
-    ) {
-        DumpCasters::register();
-    }
+    ) {}
 
     /**
      * @return array<string, mixed>

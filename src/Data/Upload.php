@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Itxshakil\CpanelWhm\Data;
 
 use InvalidArgumentException;
-use Itxshakil\CpanelWhm\Support\DumpCasters;
 use LogicException;
 use SensitiveParameter;
 
@@ -24,9 +23,7 @@ final readonly class Upload
         private ?string $path,
         #[SensitiveParameter]
         private ?string $contents,
-    ) {
-        DumpCasters::register();
-    }
+    ) {}
 
     /**
      * @param  string|null  $name  the file name on the server; the local one when null
