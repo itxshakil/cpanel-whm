@@ -28,13 +28,12 @@ final class FailWhenMisconfigured
             return $next($job);
         } catch (InvalidConfiguration|ReadOnlyConnection $exception) {
             // Only a job with InteractsWithQueue can fail itself.
-            if (! method_exists($job, 'fail')) {
-                throw $exception;
+            if (method_exists($job, 'fail')) {
+                $job->fail($exception);
             }
 
-            $job->fail($exception);
-
-            return null;
+            // Still thrown, so it is reported, and dispatchSync() doesn't look like a success.
+            throw $exception;
         }
     }
 }

@@ -78,8 +78,8 @@ class WhmManager
         $client = $this->connection($connection);
         $config = $client->config();
 
-        // Whm::fake() without any WHM settings stands in for either kind.
-        if (! $config->cpanel && ! $this->fake instanceof WhmFake) {
+        // The placeholder host Whm::fake() uses without any WHM settings stands in for either kind.
+        if (! $config->isCpanel() && ! ($this->fake instanceof WhmFake && $config->host === 'whm.test')) {
             throw InvalidConfiguration::notCpanel($config->name);
         }
 
@@ -103,6 +103,8 @@ class WhmManager
      */
     public function build(#[SensitiveParameter] array $config, string $name = 'runtime'): WhmClientContract
     {
+        $config += ['read_only' => $this->config()->get('cpanel-whm.read_only', false)];
+
         try {
             $connection = ConnectionConfig::fromArray($name, $config);
         } catch (InvalidConfiguration $invalidConfiguration) {
@@ -110,7 +112,7 @@ class WhmManager
                 throw $invalidConfiguration;
             }
 
-            $connection = ConnectionConfig::fake($name);
+            $connection = ConnectionConfig::fake($name, $config);
         }
 
         return $this->makeClient($connection);
@@ -130,18 +132,21 @@ class WhmManager
             $connections = $this->config()->get('cpanel-whm.connections');
 
             if ($this->fake instanceof WhmFake && (! is_array($connections) || $connections === [])) {
-                return ConnectionConfig::fake($name);
+                return ConnectionConfig::fake($name, ['read_only' => $this->config()->get('cpanel-whm.read_only', false)]);
             }
 
             throw InvalidConfiguration::unknownConnection($name);
         }
 
         /** @var array<string, mixed> $config */
+        // The switch for every connection that doesn't set its own.
+        $config += ['read_only' => $this->config()->get('cpanel-whm.read_only', false)];
+
         try {
             return ConnectionConfig::fromArray($name, $config);
         } catch (InvalidConfiguration $invalidConfiguration) {
             if ($this->fake instanceof WhmFake && self::isUnset($config)) {
-                return ConnectionConfig::fake($name);
+                return ConnectionConfig::fake($name, $config);
             }
 
             throw $invalidConfiguration;

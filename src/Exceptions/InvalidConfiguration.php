@@ -40,6 +40,9 @@ final class InvalidConfiguration extends WhmException
         return $exception;
     }
 
+    /**
+     * @internal
+     */
     public static function whmPort(string $connection, int $port): self
     {
         $exception = new self("cPanel connection [{$connection}] uses port {$port}, which serves WHM.");
@@ -48,6 +51,9 @@ final class InvalidConfiguration extends WhmException
         return $exception;
     }
 
+    /**
+     * @internal
+     */
     public static function invalidApi(string $connection): self
     {
         $exception = new self("Connection [{$connection}] has an unknown 'api'.");
@@ -58,6 +64,8 @@ final class InvalidConfiguration extends WhmException
 
     /**
      * A WHM function on a connection that only holds one cPanel account's token.
+     *
+     * @internal
      */
     public static function needsWhm(string $connection, string $function): self
     {
@@ -67,6 +75,9 @@ final class InvalidConfiguration extends WhmException
         return $exception;
     }
 
+    /**
+     * @internal
+     */
     public static function notCpanel(string $connection): self
     {
         $exception = new self("Connection [{$connection}] is a WHM connection, not one cPanel account.");

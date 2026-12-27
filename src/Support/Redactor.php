@@ -37,6 +37,10 @@ final class Redactor
         'auth_code',
         'private_key',
         'key',
+        // A file's contents (Fileman) and a web app's variables (WebApp).
+        'content',
+        'env',
+        'env_text',
     ];
 
     /**
@@ -99,6 +103,9 @@ final class Redactor
         // createacct's metadata.output.raw echoes the new account's password as
         // "| PassWord: s3cret".
         $value = (string) preg_replace('/(\bpass(?:word|wd)?[ \t]*:[ \t]*)(?!\[REDACTED\])\S+/i', '$1'.self::MASK, $value);
+
+        // https://user:token@host, as in a private Git repository's address.
+        $value = (string) preg_replace('#(://)[^/\s:@]*:[^/\s@]+@#', '$1'.self::MASK.'@', $value);
 
         // Query strings inside a value, such as a batch command "passwd?user=acme&password=...".
         return (string) preg_replace_callback(

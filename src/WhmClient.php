@@ -10,11 +10,13 @@ use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Http\Client\Factory as HttpFactory;
+use InvalidArgumentException;
 use Itxshakil\CpanelWhm\Api\WhmApi;
 use Itxshakil\CpanelWhm\Contracts\OpensCpanelSessions;
 use Itxshakil\CpanelWhm\Contracts\Transport;
 use Itxshakil\CpanelWhm\Contracts\WhmClient as WhmClientContract;
 use Itxshakil\CpanelWhm\Data\LoginSession;
+use Itxshakil\CpanelWhm\Data\Upload;
 use Itxshakil\CpanelWhm\Enums\HttpMethod;
 use Itxshakil\CpanelWhm\Events\WhmFunctionSucceeded;
 use Itxshakil\CpanelWhm\Events\WhmRequestFailed;
@@ -49,6 +51,7 @@ use Itxshakil\CpanelWhm\Support\ConnectionConfig;
 use Itxshakil\CpanelWhm\Support\FunctionCatalog;
 use Itxshakil\CpanelWhm\Support\Params;
 use Itxshakil\CpanelWhm\Support\Redactor;
+use Itxshakil\CpanelWhm\Support\UsernameRules;
 use Itxshakil\CpanelWhm\Transport\HttpTransport;
 use Itxshakil\CpanelWhm\Transport\TransportResponse;
 use SensitiveParameter;
@@ -141,17 +144,38 @@ final class WhmClient implements WhmClientContract
 
     public function callJson(string $function, #[SensitiveParameter] array $body = [], ?int $timeout = null): WhmResponse
     {
+        array_walk_recursive($body, static function (mixed $value, int|string $key): void {
+            if ($value instanceof Upload) {
+                throw new InvalidArgumentException("[{$key}] is a file, and a JSON body can't carry one. Use call() or uapi().");
+            }
+        });
+
         return $this->run($function, $body, HttpMethod::Post, $timeout, true);
     }
 
     public function signedInAs(string $user): static
     {
-        // A cPanel token is signed in as its account already, and a fake answers every call itself.
-        if ($this->config->cpanel || ! $this->transport instanceof OpensCpanelSessions) {
+        // A cPanel token is signed in as its account already.
+        if ($this->config->isCpanel()) {
             return $this;
         }
 
-        return $this->with(transport: $this->transport->signedInAs($user, fn (): LoginSession => $this->withoutCache()->sessions()->create($user)));
+        // Signing in makes a session on the server. Said here, so a fake refuses it too.
+        if ($this->config->readOnly) {
+            throw ReadOnlyConnection::refuses($this->config->name, 'create_user_session');
+        }
+
+        // A fake answers every call itself.
+        if (! $this->transport instanceof OpensCpanelSessions) {
+            return $this;
+        }
+
+        $user = UsernameRules::normalise($user);
+        // WHM answers with the server's own hostname, which may not resolve or match
+        // the certificate from here. The host that reached WHM reaches cPanel too.
+        $host = str_contains($this->config->host, '[') ? null : $this->config->host;
+
+        return $this->with(transport: $this->transport->signedInAs($user, fn (): LoginSession => $this->withoutCache()->sessions()->create($user, preferredDomain: $host)));
     }
 
     /**
@@ -159,9 +183,9 @@ final class WhmClient implements WhmClientContract
      *
      * @throws WhmException
      */
-    private function run(string $function, array $params, HttpMethod $method, ?int $timeout, bool $json): WhmResponse
+    private function run(string $function, #[SensitiveParameter] array $params, HttpMethod $method, ?int $timeout, bool $json): WhmResponse
     {
-        if ($this->config->cpanel && ! in_array($function, ['uapi_cpanel', 'cpanel'], true)) {
+        if ($this->config->isCpanel() && ! in_array($function, ['uapi_cpanel', 'cpanel'], true)) {
             throw InvalidConfiguration::needsWhm($this->config->name, $function);
         }
 
@@ -430,7 +454,7 @@ final class WhmClient implements WhmClientContract
      *
      * @throws WhmException
      */
-    private function send(string $function, array $params, HttpMethod $method, ?int $timeout, bool $readOnly, bool $json): WhmResponse
+    private function send(string $function, #[SensitiveParameter] array $params, HttpMethod $method, ?int $timeout, bool $readOnly, bool $json): WhmResponse
     {
         $attempts = $readOnly ? 1 + $this->config->retries : 1;
 

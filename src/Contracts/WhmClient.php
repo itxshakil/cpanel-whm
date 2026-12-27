@@ -69,6 +69,8 @@ interface WhmClient
      * A copy of this client that sends UAPI and cPanel API 2 calls straight to
      * cPanel, signed in as the account. Use Whm::asUser($user)->session(), which
      * gives you the typed account modules on top of it.
+     *
+     * @internal
      */
     public function signedInAs(string $user): static;
 

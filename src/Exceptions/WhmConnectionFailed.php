@@ -24,7 +24,7 @@ final class WhmConnectionFailed extends WhmException
      */
     private const string AFTER_SENDING = '/cURL error (?:28: (?!Connection|Resolving)|52:|56:)/i';
 
-    private function __construct(string $message, private readonly bool $mayHaveReachedServer, ?TransportFailure $previous = null)
+    private function __construct(string $message, private readonly bool $mayHaveReachedServer, ?TransportFailure $previous = null, private readonly string $port = '2087')
     {
         parent::__construct($message, 0, $previous);
     }
@@ -34,17 +34,19 @@ final class WhmConnectionFailed extends WhmException
      * inside it hold the full URL and the Authorization header. A sanitised
      * TransportFailure takes its place, with its class and cURL error number.
      */
-    public static function to(ConnectionConfig $config, string $function, ?Throwable $previous = null): self
+    public static function to(ConnectionConfig $config, string $function, ?Throwable $previous = null, ?string $address = null, bool $signIn = false): self
     {
         $original = $previous instanceof Throwable ? $previous->getMessage() : 'connection failed';
         $sanitised = self::sanitise($original);
+        $server = $address === null ? "WHM at {$config->host}:{$config->port}" : "cPanel at {$address}";
 
         return new self(
-            "Could not reach WHM at {$config->host}:{$config->port} while calling {$function}: {$sanitised}",
-            preg_match(self::AFTER_SENDING, $original) === 1,
+            "Could not reach {$server} while calling {$function}: {$sanitised}",
+            ! $signIn && preg_match(self::AFTER_SENDING, $original) === 1,
             $previous instanceof Throwable
                 ? new TransportFailure($previous::class, $sanitised, preg_match('/cURL error (\d+)/i', $original, $match) === 1 ? (int) $match[1] : 0)
                 : null,
+            $address === null ? (string) $config->port : (string) preg_replace('/^.*:/', '', $address),
         );
     }
 
@@ -90,6 +92,6 @@ final class WhmConnectionFailed extends WhmException
             return 'WHM did not answer in time, but it may have received the call and acted on it. Check whether the change was made before repeating it; for slow functions, raise the timeout.';
         }
 
-        return 'Check the host and that port 2087 is open to this server (firewall, cPHulk). Run php artisan whm:doctor for a step-by-step check.';
+        return "Check the host and that port {$this->port} is open to this server (firewall, cPHulk). Run php artisan whm:doctor for a step-by-step check.";
     }
 }

@@ -68,7 +68,7 @@ final readonly class ConnectionDoctor
             $config = $manager->configFor($connection);
             $target = $config->baseUrl();
             $tls = $config->usesTls() ? 'TLS verification '.($config->verifyTls ? 'on' : 'off') : 'TLS n/a (http)';
-            $results[] = CheckResult::pass(self::CONFIG, "{$config->user} @ {$config->baseUrl()}, {$tls}");
+            $results[] = CheckResult::pass(self::CONFIG, "{$config->user} @ {$config->baseUrl()}, {$tls}".($config->readOnly ? ', read-only' : ''));
         } catch (InvalidConfiguration $invalidConfiguration) {
             $results[] = CheckResult::fail(self::CONFIG, $invalidConfiguration->getMessage(), $invalidConfiguration->hint());
 
@@ -104,7 +104,7 @@ final readonly class ConnectionDoctor
 
         try {
             // One account's token can't call WHM's version, so it reads its own name instead.
-            $version = $config->cpanel ? null : $client->server()->version();
+            $version = $config->isCpanel() ? null : $client->server()->version();
 
             if ($version === null) {
                 $client->asUser($config->user)->uapi('Variables', 'get_user_information', ['name' => 'user']);

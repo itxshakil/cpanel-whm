@@ -28,6 +28,7 @@ try {
 | `AccountNotFound` (extends `WhmCommandFailed`) | The named cPanel account doesn't exist ("You do not have a user named …", "Account does not exist") | No. In a retried job, "already gone" may count as done. |
 | `UapiCallFailed` | The cPanel function failed inside a successful `uapi_cpanel` or `cpanel` call, including raw `Whm::call()` | Depends on `errors()`. |
 | `InvalidUsername` | A local username rule failed | No. |
+| `NoUsernameAvailable` | `accounts()->suggestUsername()` found no free name | Ask for another name. |
 | `InvalidConfiguration` | Missing host/token, unknown connection, cPanel port | No. |
 | `AccountChangeRefused` (extends `WhmCommandFailed`) | `accounts()->modify()`: WHM reported success, but a warning says it refused a change | No. Other changes in the call may have been made. |
 | `ReadOnlyConnection` | The connection is read-only and the call would change something. Nothing was sent | No. |

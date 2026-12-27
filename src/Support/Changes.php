@@ -48,8 +48,13 @@ final class Changes
         $commands = 0;
 
         foreach ($params as $key => $value) {
-            if (preg_match('/^command(?:-\d+)?$/D', $key) !== 1) {
+            if (in_array($key, ['abort_on_error', 'api.version'], true)) {
                 continue;
+            }
+
+            // WHM might still read a key this package doesn't know as a command.
+            if (preg_match('/^command(?:-\d+)?$/D', $key) !== 1) {
+                return true;
             }
 
             $commands++;

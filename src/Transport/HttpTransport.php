@@ -35,7 +35,7 @@ final readonly class HttpTransport implements OpensCpanelSessions, Transport
     public function send(ConnectionConfig $config, WhmRequest $request): TransportResponse
     {
         // A cPanel account's token works on cPanel's own port only.
-        if ($config->cpanel) {
+        if ($config->isCpanel()) {
             return (new CpanelTransport($this->http, $config->user))->send($config, $request);
         }
 

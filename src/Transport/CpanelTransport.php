@@ -18,6 +18,7 @@ use Itxshakil\CpanelWhm\Exceptions\WhmException;
 use Itxshakil\CpanelWhm\Exceptions\WhmHttpError;
 use Itxshakil\CpanelWhm\Support\ConnectionConfig;
 use Itxshakil\CpanelWhm\WhmRequest;
+use SensitiveParameter;
 
 /**
  * Sends UAPI and cPanel API 2 calls straight to cPanel instead of through WHM,
@@ -124,7 +125,7 @@ final class CpanelTransport implements Transport
      *
      * @throws WhmException
      */
-    private function post(ConnectionConfig $config, WhmRequest $request, string $path, array $params): Response
+    private function post(ConnectionConfig $config, WhmRequest $request, string $path, #[SensitiveParameter] array $params): Response
     {
         [$pending, $base] = $this->signIn instanceof Closure
             ? $this->session($config, $request, $this->signIn)
@@ -133,7 +134,7 @@ final class CpanelTransport implements Transport
                 $config->baseUrl(),
             ];
 
-        return PendingRequests::send($config, $request->function, static fn (): Response => PendingRequests::post($pending, "{$base}/{$path}", $params, $request->json));
+        return PendingRequests::send($config, $request->function, static fn (): Response => PendingRequests::post($pending, "{$base}/{$path}", $params, $request->json), self::address($base));
     }
 
     /**
@@ -182,7 +183,7 @@ final class CpanelTransport implements Transport
         $response = PendingRequests::send($config, 'cPanel sign-in', fn (): Response => PendingRequests::make($this->http, $config, null)
             ->withoutRedirecting()
             ->withOptions(['cookies' => $cookies])
-            ->get($session->url));
+            ->get($session->url), self::address($session->url), true);
 
         if ($response->status() >= 400) {
             throw WhmHttpError::noSession($this->user, $response->status());
@@ -191,6 +192,16 @@ final class CpanelTransport implements Transport
         $port = isset($url['port']) ? ":{$url['port']}" : '';
 
         return ["{$url['scheme']}://{$url['host']}{$port}{$token}", $cookies];
+    }
+
+    /**
+     * The host and port only: the rest of a session's address is a login.
+     */
+    private static function address(#[SensitiveParameter] string $url): string
+    {
+        $parts = parse_url($url);
+
+        return is_array($parts) ? ($parts['host'] ?? '').':'.($parts['port'] ?? 443) : 'cPanel';
     }
 
     /**

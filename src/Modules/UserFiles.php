@@ -207,12 +207,12 @@ class UserFiles extends UserModule
         $errors = [];
 
         foreach (array_chunk($paths, 50) as $chunk) {
-            $answer = $this->session()->api2('Fileman', 'fileop', array_filter([
+            $answer = self::rows($this->session()->api2('Fileman', 'fileop', array_filter([
                 'op' => $operation,
                 'sourcefiles' => implode(',', array_map($this->absolute(...), $chunk)),
                 'destfiles' => $target === null ? null : $this->absolute($target),
                 'doubledecode' => 0,
-            ], static fn (int|string|null $value): bool => $value !== null), $timeout);
+            ], static fn (int|string|null $value): bool => $value !== null), $timeout)->data);
 
             foreach ($answer as $row) {
                 if (! Value::bool($row['result'] ?? false)) {

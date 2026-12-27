@@ -145,7 +145,7 @@ Whm::asUser('acme')->uapiJson('Personalization', 'set', ['personalization' => ['
 Whm::asUser('acme')->uapi('SSL', 'upload_cert', ['crt' => Upload::fromPath('/tmp/site.crt')]);
 ```
 
-The app must reach the server's cPanel port (2083) as well as WHM's. The connection's TLS settings apply to both. The login's address is never logged, dumped or put in an error.
+The app must reach the server's cPanel port (2083) as well as WHM's. The connection's TLS settings apply to both. This package never logs the login's address, puts it in an event or an error, or dumps it. Laravel's own HTTP client events do carry it, so if a tool records outgoing requests (Telescope's HTTP client watcher, for example), leave out URLs with `/cpsess`.
 
 ## Without WHM access
 

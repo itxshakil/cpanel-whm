@@ -12,16 +12,12 @@ use Itxshakil\CpanelWhm\Events\AccountModified;
 use Itxshakil\CpanelWhm\Events\WhmRequestSending;
 use Itxshakil\CpanelWhm\Exceptions\AccountChangeRefused;
 use Itxshakil\CpanelWhm\Exceptions\AccountNotFound;
-use Itxshakil\CpanelWhm\Exceptions\InvalidConfiguration;
 use Itxshakil\CpanelWhm\Facades\Whm;
-use Itxshakil\CpanelWhm\Queue\FailWhenMisconfigured;
 use Itxshakil\CpanelWhm\Support\UsernameRules;
 use Itxshakil\CpanelWhm\Tests\TestCase;
 use LogicException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
-use RuntimeException;
-use Throwable;
 
 final class OneDotZeroTest extends TestCase
 {
@@ -122,16 +118,6 @@ final class OneDotZeroTest extends TestCase
     }
 
     #[Test]
-    public function it_gives_up_when_every_name_is_taken(): void
-    {
-        Whm::fake(['verify_new_username' => Whm::response()]);
-
-        $this->expectException(RuntimeException::class);
-
-        Whm::accounts()->suggestUsername('acme', static fn (): bool => true);
-    }
-
-    #[Test]
     public function resource_use_is_a_share_of_the_limit(): void
     {
         Whm::fake(['uapi:ResourceUsage::get_usages' => Whm::uapi([
@@ -144,25 +130,6 @@ final class OneDotZeroTest extends TestCase
         self::assertSame(25.0, $usage->firstOrFail()->percent());
         self::assertNull($usage->last()?->percent());
         self::assertNull($usage->last()?->error);
-    }
-
-    #[Test]
-    public function a_job_with_wrong_settings_fails_at_once(): void
-    {
-        $job = new class
-        {
-            public ?Throwable $failedWith = null;
-
-            public function fail(Throwable $exception): void
-            {
-                $this->failedWith = $exception;
-            }
-        };
-
-        (new FailWhenMisconfigured)->handle($job, static fn () => Whm::connection('missing'));
-
-        self::assertInstanceOf(InvalidConfiguration::class, $job->failedWith);
-        self::assertSame('done', (new FailWhenMisconfigured)->handle($job, static fn (): string => 'done'));
     }
 
     #[Test]

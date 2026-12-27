@@ -109,16 +109,19 @@ final class CpanelWhmServiceProvider extends ServiceProvider
         try {
             $config = $manager->configFor($name);
             $host = $config->baseUrl();
+            $readOnly = $config->readOnly ? '<fg=yellow;options=bold>ON</>' : 'OFF';
             $tls = $config->verifyTls ? '<fg=green;options=bold>VERIFIED</>' : '<fg=yellow;options=bold>NOT VERIFIED</>';
         } catch (InvalidConfiguration) {
             $host = '<fg=yellow;options=bold>NOT CONFIGURED</>';
             $tls = '-';
+            $readOnly = '-';
         }
 
         return [
             'Default connection' => $name,
             'Host' => $host,
             'TLS certificate' => $tls,
+            'Read-only' => $readOnly,
             'Connections' => (string) count($manager->connectionNames()),
         ];
     }

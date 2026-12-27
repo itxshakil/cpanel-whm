@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Itxshakil\CpanelWhm\Support;
 
 use DateTimeZone;
+use Itxshakil\CpanelWhm\Enums\ApiKind;
 use Itxshakil\CpanelWhm\Exceptions\InvalidConfiguration;
 use JsonSerializable;
 use LogicException;
@@ -39,7 +40,7 @@ final readonly class ConnectionConfig implements JsonSerializable
      * @param  string|null  $pinnedPublicKey  sha256//... pins; the certificate's public key must match one
      * @param  string|null  $timezone  the server's timezone, for the calendar day of backup dates
      * @param  bool  $readOnly  refuse every call that changes something, before it is sent
-     * @param  bool  $cpanel  the token belongs to one cPanel account, not to WHM
+     * @param  ApiKind  $api  whether the token belongs to a WHM user or to one cPanel account
      */
     public function __construct(
         public string $name,
@@ -59,7 +60,7 @@ final readonly class ConnectionConfig implements JsonSerializable
         public ?string $timezone = null,
         public bool $allowInsecureHttp = false,
         public bool $readOnly = false,
-        public bool $cpanel = false,
+        public ApiKind $api = ApiKind::Whm,
     ) {}
 
     /**
@@ -81,6 +82,8 @@ final readonly class ConnectionConfig implements JsonSerializable
             'pinnedPublicKey' => $this->pinnedPublicKey,
             'timezone' => $this->timezone,
             'allowInsecureHttp' => $this->allowInsecureHttp,
+            'readOnly' => $this->readOnly,
+            'api' => $this->api->value,
         ];
     }
 
@@ -129,7 +132,8 @@ final readonly class ConnectionConfig implements JsonSerializable
         }
 
         $user = self::string($config['user'] ?? null);
-        $cpanel = self::isCpanel($name, $config['api'] ?? null);
+        $api = self::api($name, $config['api'] ?? null);
+        $cpanel = $api === ApiKind::Cpanel;
 
         // WHM defaults to root. A cPanel token has no such default: it belongs to one account.
         if ($cpanel && $user === '') {
@@ -165,7 +169,11 @@ final readonly class ConnectionConfig implements JsonSerializable
             scheme: $scheme,
             host: $host,
             port: $port,
-            user: $user !== '' ? $user : 'root',
+            user: match (true) {
+                $cpanel => UsernameRules::normalise($user),
+                $user === '' => 'root',
+                default => $user,
+            },
             token: $token,
             verifyTls: (bool) ($config['verify_tls'] ?? true),
             timeout: max(1, self::int($config['timeout'] ?? null, 30)),
@@ -177,16 +185,30 @@ final readonly class ConnectionConfig implements JsonSerializable
             timezone: $timezone !== '' ? $timezone : null,
             allowInsecureHttp: (bool) ($config['allow_insecure_http'] ?? false),
             readOnly: self::flag($config['read_only'] ?? false),
-            cpanel: $cpanel,
+            api: $api,
         );
     }
 
     /**
      * A placeholder connection for Whm::fake() when the app has no WHM config.
+     * What the settings do say is kept, so a test fails where the app would.
+     *
+     * @param  array<string, mixed>  $config
      */
-    public static function fake(string $name): self
+    public static function fake(string $name, array $config = []): self
     {
-        return new self($name, 'https', 'whm.test', 2087, 'root', 'fake-token');
+        return self::fromArray($name, [
+            'user' => self::string($config['user'] ?? null) ?: 'root',
+            'api' => $config['api'] ?? null,
+            'read_only' => $config['read_only'] ?? false,
+            'host' => 'whm.test',
+            'token' => 'fake-token',
+        ]);
+    }
+
+    public function isCpanel(): bool
+    {
+        return $this->api === ApiKind::Cpanel;
     }
 
     /**
@@ -268,7 +290,7 @@ final readonly class ConnectionConfig implements JsonSerializable
             timezone: $this->timezone,
             allowInsecureHttp: $this->allowInsecureHttp,
             readOnly: $this->readOnly,
-            cpanel: $this->cpanel,
+            api: $this->api,
         );
     }
 
@@ -311,13 +333,15 @@ final readonly class ConnectionConfig implements JsonSerializable
     /**
      * @throws InvalidConfiguration
      */
-    private static function isCpanel(string $name, mixed $api): bool
+    private static function api(string $name, mixed $api): ApiKind
     {
-        return match (is_string($api) ? mb_strtolower(trim($api)) : $api) {
-            null, '', 'whm' => false,
-            'cpanel' => true,
-            default => throw InvalidConfiguration::invalidApi($name),
-        };
+        if ($api === null || $api instanceof ApiKind) {
+            return $api ?? ApiKind::Whm;
+        }
+
+        $api = is_string($api) ? mb_strtolower(trim($api)) : 'unknown';
+
+        return $api === '' ? ApiKind::Whm : ApiKind::tryFrom($api) ?? throw InvalidConfiguration::invalidApi($name);
     }
 
     /**

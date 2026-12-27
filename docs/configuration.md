@@ -17,7 +17,6 @@ Publish the config with `php artisan vendor:publish --tag=cpanel-whm-config` (or
         'pinned_public_key' => env('WHM_PINNED_PUBLIC_KEY'),
         'timeout' => (int) env('WHM_TIMEOUT', 30),
         'connect_timeout' => (int) env('WHM_CONNECT_TIMEOUT', 10),
-        'read_only' => env('WHM_READ_ONLY', false),
         'timezone' => env('WHM_TIMEZONE'),
     ],
 ],
@@ -29,7 +28,7 @@ Publish the config with `php artisan vendor:publish --tag=cpanel-whm-config` (or
 | `user` | The user the token belongs to: `root` or a reseller. |
 | `token` | A WHM API token. Passwords and the access hash (deprecated in cPanel & WHM 64) are not supported. |
 | `api` | `whm` (default) or `cpanel`. A `cpanel` connection holds one account's own token: `user` is then required, the port defaults to 2083, and only `Whm::cpanel()` works on it. |
-| `read_only` | `true` refuses every call that would change something, with `ReadOnlyConnection`, before it is sent. That includes UAPI calls, batches, login links and functions the package doesn't know. All of cPanel API 2 (cron jobs, unpacking) counts as a change. |
+| `read_only` | Set it here to override the top-level `read_only` (`WHM_READ_ONLY`) for one connection. `true` refuses every call that would change something, with `ReadOnlyConnection`, before it is sent. That includes UAPI calls, batches, login links and functions the package doesn't know. All of cPanel API 2 (cron jobs, unpacking) counts as a change. |
 | `verify_tls` | Keep `true`. Set `false` only for a server reached by IP with a self-signed certificate, and pin its key (below); `whm:doctor` warns when nothing is pinned. |
 | `ca_bundle` | Path to a PEM file with the CA that signed WHM's certificate, or the self-signed certificate itself. The certificate is then verified against it instead of the system's CAs. The name must still match, so use it when you connect by hostname. |
 | `pinned_public_key` | `sha256//<base64>` of the certificate's public key; several separated by `;`. Calls fail unless the server's key matches, even with `verify_tls` off, which keeps a self-signed certificate reached by IP safe from interception. `whm:doctor` prints the server's pin. Needs the curl extension. |

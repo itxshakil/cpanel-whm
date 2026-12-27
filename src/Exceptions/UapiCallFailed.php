@@ -8,6 +8,7 @@ use Itxshakil\CpanelWhm\Data\UapiResult;
 use Itxshakil\CpanelWhm\Data\Value;
 use Itxshakil\CpanelWhm\Support\Redactor;
 use Itxshakil\CpanelWhm\WhmResponse;
+use SensitiveParameter;
 
 /**
  * The uapi_cpanel bridge worked, but the UAPI function itself failed (status 0).
@@ -32,7 +33,7 @@ final class UapiCallFailed extends WhmException
      *
      * @param  array<string, mixed>  $params  the parameters the WHM function was called with
      */
-    public static function fromInnerCall(string $whmFunction, array $params, WhmResponse $response): ?self
+    public static function fromInnerCall(string $whmFunction, #[SensitiveParameter] array $params, WhmResponse $response): ?self
     {
         $keys = match ($whmFunction) {
             'uapi_cpanel' => ['cpanel.module', 'cpanel.function', ['uapi']],
@@ -55,6 +56,11 @@ final class UapiCallFailed extends WhmException
             }
 
             $status = $inner['status'] ?? data_get($inner, 'event.result');
+
+            // An API 2 function that never ran has an error and no status.
+            if ($status === null && $path === 'cpanelresult' && Value::string($inner['error'] ?? null) !== null) {
+                $status = 0;
+            }
 
             if ($status === null || Value::bool($status)) {
                 continue;

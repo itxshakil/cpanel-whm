@@ -7,6 +7,7 @@ namespace Itxshakil\CpanelWhm\Support;
 use BackedEnum;
 use InvalidArgumentException;
 use Itxshakil\CpanelWhm\Data\Upload;
+use SensitiveParameter;
 use Stringable;
 
 /**
@@ -32,7 +33,7 @@ final class Params
      *
      * @throws InvalidArgumentException when a value can't be sent as a form field
      */
-    public static function normalise(array $params): array
+    public static function normalise(#[SensitiveParameter] array $params): array
     {
         $out = [];
 

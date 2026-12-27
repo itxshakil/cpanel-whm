@@ -47,10 +47,6 @@ return [
             'timeout' => (int) env('WHM_TIMEOUT', 30),
             'connect_timeout' => (int) env('WHM_CONNECT_TIMEOUT', 10),
 
-            // Refuse every call that changes something, before it is sent. Useful for a
-            // staging app that points at the real server.
-            'read_only' => env('WHM_READ_ONLY', false),
-
             // The server's timezone, e.g. America/Toronto. Backup dates given
             // as date objects are converted to it before the day is taken.
             'timezone' => env('WHM_TIMEZONE'),
@@ -64,6 +60,19 @@ return [
         ],
 
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Read-only
+    |--------------------------------------------------------------------------
+    |
+    | Refuse every call that changes something, before it is sent. Useful for a
+    | staging app that points at the real server. A connection can set its own
+    | 'read_only', which wins over this one.
+    |
+    */
+
+    'read_only' => env('WHM_READ_ONLY', false),
 
     /*
     |--------------------------------------------------------------------------

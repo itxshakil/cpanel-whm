@@ -13,6 +13,7 @@ use Illuminate\Http\Client\Response;
 use Itxshakil\CpanelWhm\Data\Upload;
 use Itxshakil\CpanelWhm\Exceptions\WhmConnectionFailed;
 use Itxshakil\CpanelWhm\Support\ConnectionConfig;
+use SensitiveParameter;
 
 /**
  * What every request to the server shares, whichever port it goes to: the
@@ -49,7 +50,7 @@ final class PendingRequests
      *
      * @param  array<string, mixed>  $params
      */
-    public static function post(PendingRequest $pending, string $url, array $params, bool $json): Response
+    public static function post(PendingRequest $pending, string $url, #[SensitiveParameter] array $params, bool $json): Response
     {
         if ($json) {
             // An empty body must be an object: [] would read as a list.
@@ -74,17 +75,19 @@ final class PendingRequests
 
     /**
      * @param  Closure(): Response  $request
+     * @param  string|null  $address  the host and port, when they aren't the connection's
+     * @param  bool  $signIn  nothing but a login was sent, so a timeout changed nothing
      *
      * @throws WhmConnectionFailed
      */
-    public static function send(ConnectionConfig $config, string $function, Closure $request): Response
+    public static function send(ConnectionConfig $config, string $function, Closure $request, ?string $address = null, bool $signIn = false): Response
     {
         try {
             return $request();
         } catch (ConnectionException|TransferException $exception) {
             // Older Laravel releases let some Guzzle errors (an empty reply, a
             // receive failure) through unwrapped; both carry the URL and headers.
-            throw WhmConnectionFailed::to($config, $function, $exception);
+            throw WhmConnectionFailed::to($config, $function, $exception, $address, $signIn);
         }
     }
 }

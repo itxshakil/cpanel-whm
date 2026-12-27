@@ -21,6 +21,7 @@ use Itxshakil\CpanelWhm\Events\AccountRemoved;
 use Itxshakil\CpanelWhm\Exceptions\AccountChangeRefused;
 use Itxshakil\CpanelWhm\Exceptions\AccountNotFound;
 use Itxshakil\CpanelWhm\Exceptions\InvalidUsername;
+use Itxshakil\CpanelWhm\Exceptions\NoUsernameAvailable;
 use Itxshakil\CpanelWhm\Exceptions\WhmCommandFailed;
 use Itxshakil\CpanelWhm\Exceptions\WhmConnectionFailed;
 use Itxshakil\CpanelWhm\Exceptions\WhmException;
@@ -30,7 +31,6 @@ use Itxshakil\CpanelWhm\Support\Passwords;
 use Itxshakil\CpanelWhm\Support\Redactor;
 use Itxshakil\CpanelWhm\Support\UsernameRules;
 use Itxshakil\CpanelWhm\WhmResponse;
-use RuntimeException;
 use SensitiveParameter;
 
 /**
@@ -224,7 +224,7 @@ class Accounts extends Module
      *
      * @param  (Closure(string): bool)|null  $isTaken  also skip names your own records hold, such as those of removed accounts
      *
-     * @throws RuntimeException when no free name was found
+     * @throws NoUsernameAvailable when no free name was found
      * @throws WhmException when WHM cannot be reached
      */
     public function suggestUsername(string $from, ?Closure $isTaken = null): string
@@ -246,7 +246,7 @@ class Accounts extends Module
             }
         }
 
-        throw new RuntimeException('No free username was found after '.self::SUGGESTION_ATTEMPTS.' attempts.');
+        throw NoUsernameAvailable::after(self::SUGGESTION_ATTEMPTS);
     }
 
     /**

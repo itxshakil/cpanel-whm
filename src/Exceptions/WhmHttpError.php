@@ -44,6 +44,8 @@ class WhmHttpError extends WhmException
     /**
      * WHM gave no usable cPanel login, or cPanel didn't take it. The login's
      * address is left out on purpose.
+     *
+     * @internal
      */
     public static function noSession(string $user, int $status = 0): static
     {

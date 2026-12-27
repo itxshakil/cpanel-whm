@@ -28,6 +28,9 @@ class CpanelUser extends Module
 {
     private readonly string $user;
 
+    /**
+     * @internal Use Whm::asUser().
+     */
     public function __construct(WhmClient $client, string $user, private readonly bool $signedIn = false)
     {
         parent::__construct($client);
@@ -196,17 +199,16 @@ class CpanelUser extends Module
     }
 
     /**
-     * Run a cPanel API 2 function and return its data rows. cPanel has
+     * Run a cPanel API 2 function; its rows are in $result->data. cPanel has
      * deprecated API 2; use it only for what UAPI doesn't have, such as cron jobs.
      *
      * @param  array<string, mixed>  $params
-     * @return list<array<array-key, mixed>>
      *
      * @throws InvalidArgumentException when $params tries to set a cpanel_jsonapi_* parameter
      * @throws UapiCallFailed when the function reports failure
      * @throws WhmException
      */
-    public function api2(string $module, string $function, #[SensitiveParameter] array $params = [], ?int $timeout = null): array
+    public function api2(string $module, string $function, #[SensitiveParameter] array $params = [], ?int $timeout = null): UapiResult
     {
         self::refuseReserved($params, 'cpanel_jsonapi_', 'api2()');
 
@@ -218,14 +220,14 @@ class CpanelUser extends Module
             ...$params,
         ], HttpMethod::Post, $timeout);
 
-        return $this->rows($response->get('cpanelresult.data'));
+        return new UapiResult(true, $this->rows($response->get('cpanelresult.data')));
     }
 
     /**
      * @param  array<string, mixed>  $params
      * @return array<string, mixed>
      */
-    private function parameters(string $module, string $function, array $params): array
+    private function parameters(string $module, string $function, #[SensitiveParameter] array $params): array
     {
         self::refuseReserved($params, 'cpanel.', 'uapi()');
 
@@ -238,7 +240,7 @@ class CpanelUser extends Module
      *
      * @param  array<string, mixed>  $params
      */
-    private static function refuseReserved(array $params, string $prefix, string $method): void
+    private static function refuseReserved(#[SensitiveParameter] array $params, string $prefix, string $method): void
     {
         foreach (array_keys($params) as $key) {
             if (str_starts_with(mb_strtolower(trim((string) $key)), $prefix)) {

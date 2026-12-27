@@ -28,7 +28,7 @@ class UserCron extends UserModule
      */
     public function list(): Collection
     {
-        return collect($this->user->api2('Cron', 'listcron'))->map(CronJob::fromArray(...))->filter()->values();
+        return collect(self::rows($this->user->api2('Cron', 'listcron')->data))->map(CronJob::fromArray(...))->filter()->values();
     }
 
     /**
@@ -106,10 +106,14 @@ class UserCron extends UserModule
     }
 
     /**
-     * @param  list<array<array-key, mixed>>  $rows
+     * The changed line's key.
+     *
+     * @throws UapiCallFailed
      */
-    private static function check(string $function, array $rows): string
+    private static function check(string $function, UapiResult $result): string
     {
+        $rows = self::rows($result->data);
+
         if (! Value::bool($rows[0]['status'] ?? false)) {
             throw new UapiCallFailed('Cron', $function, new UapiResult(false, $rows, [Value::string($rows[0]['statusmsg'] ?? null) ?? 'cPanel did not say whether the crontab was changed.']));
         }
