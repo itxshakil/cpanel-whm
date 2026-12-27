@@ -540,6 +540,12 @@ final class WhmClient implements WhmClientContract
             throw WhmHttpError::notJson($raw->status, $request->function, $raw->body);
         }
 
+        // "cpanel" is the one function WHM answers without its own envelope: the inner
+        // function's answer is all there is, and guardInnerCall() reads whether it failed.
+        if ($request->function === 'cpanel' && ! isset($json['metadata']) && (is_array($json['cpanelresult'] ?? null) || is_array($json['result'] ?? null))) {
+            $json = ['data' => $json, 'metadata' => ['command' => 'cpanel', 'result' => 1, 'reason' => 'OK', 'version' => 1]];
+        }
+
         $response = WhmResponse::fromArray($json, $raw->status);
 
         // WHM marks a whole batch failed when one of its commands failed, but

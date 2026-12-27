@@ -20,6 +20,9 @@ Most apps need no change. Check these:
 - **The package requires Laravel's components instead of `laravel/framework`.**
   Nothing changes in a Laravel app.
 - **For `WHM_READ_ONLY`**, nothing is needed: the switch is a new top-level key, so it also works with a config you published earlier.
+- **`Whm::call('cpanel', ...)` works.** It used to fail on every call, because WHM answers that function differently from all others.
+- **`accounts()->search()` returns an empty collection when nothing matches**, and `packages()->info()` null for a missing package.
+  Both used to throw.
 - **More is masked in events, logs, `whm:call` and `whm:record`**: the text of files, web app variables, SSH passphrases and logins inside addresses.
   Calls that carry them are sent as POST. What your code gets back is unchanged.
 - **A cPanel API 2 call that never ran now throws `UapiCallFailed`**, also through `Whm::call('cpanel', ...)`.

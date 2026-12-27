@@ -7,6 +7,7 @@ namespace Itxshakil\CpanelWhm\Tests\Feature;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Itxshakil\CpanelWhm\Exceptions\WhmConnectionFailed;
+use Itxshakil\CpanelWhm\Exceptions\WhmException;
 use Itxshakil\CpanelWhm\Facades\Whm;
 use Itxshakil\CpanelWhm\Tests\TestCase;
 use PHPUnit\Framework\Attributes\Test;
@@ -45,6 +46,36 @@ final class LiveFindingsTest extends TestCase
             self::assertTrue($exception->mayHaveReachedServer());
             self::assertStringNotContainsString('Could not reach', $exception->getMessage());
             self::assertStringContainsString('one service', $exception->hint());
+        }
+    }
+
+    /**
+     * WHM's "cpanel" function answers without the metadata every other one has.
+     */
+    #[Test]
+    public function the_cpanel_function_answers_without_metadata(): void
+    {
+        Http::fake(['*' => Http::sequence()
+            ->push(['cpanelresult' => ['apiversion' => 2, 'module' => 'Cron', 'func' => 'listcron', 'event' => ['result' => 1], 'data' => [['linekey' => 'k', 'count' => 1, 'command' => 'run', 'minute' => '0'], ['count' => 2]]]])
+            ->push(['apiversion' => 3, 'module' => 'Email', 'func' => 'list_pops', 'result' => ['status' => 1, 'data' => [['email' => 'a@acme.example']], 'errors' => null]])]);
+
+        self::assertSame('run', Whm::asUser('acme')->cron()->list()->firstOrFail()->command);
+        self::assertSame('a@acme.example', Whm::call('cpanel', ['cpanel_jsonapi_user' => 'acme', 'cpanel_jsonapi_apiversion' => 3, 'cpanel_jsonapi_module' => 'Email', 'cpanel_jsonapi_func' => 'list_pops'])->get('result.data.0.email'));
+    }
+
+    #[Test]
+    public function the_cpanel_functions_own_errors_are_thrown_with_their_reason(): void
+    {
+        $error = ['data' => ['reason' => 'User parameter is invalid or was not supplied', 'result' => '0'], 'type' => 'text', 'error' => 'User parameter is invalid or was not supplied'];
+        Http::fake(['*' => Http::sequence()->push(['cpanelresult' => $error])->push($error)]);
+
+        foreach ([2, 3] as $version) {
+            try {
+                Whm::call('cpanel', ['cpanel_jsonapi_user' => 'gone', 'cpanel_jsonapi_apiversion' => $version, 'cpanel_jsonapi_module' => 'Cron', 'cpanel_jsonapi_func' => 'listcron']);
+                self::fail('Expected WhmException');
+            } catch (WhmException $exception) {
+                self::assertStringContainsString('User parameter is invalid', $exception->getMessage());
+            }
         }
     }
 }
