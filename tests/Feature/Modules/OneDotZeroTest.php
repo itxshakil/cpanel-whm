@@ -91,6 +91,7 @@ final class OneDotZeroTest extends TestCase
     #[Test]
     #[TestWith(['Zoë.Smith@example.com', 'zoesmith'])]
     #[TestWith(['bakery-shop.example', 'bakerysh'])]
+    #[TestWith(['www.bakery.example', 'bakery'])]
     #[TestWith(['123john@example.com', 'u123john'])]
     #[TestWith(['test@example.com', 'utest'])]
     public function a_username_is_suggested_from_an_address(string $from, string $expected): void

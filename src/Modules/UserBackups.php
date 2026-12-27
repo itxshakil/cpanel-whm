@@ -22,7 +22,9 @@ use SensitiveParameter;
 class UserBackups extends UserModule
 {
     /**
-     * The backups the account can see, oldest first. Entries without a date are left out.
+     * The server's own backups of this account, oldest first. Entries without a
+     * date are left out. cPanel doesn't list the archives toHomeDirectory() makes:
+     * find those with files()->list().
      *
      * @return Collection<int, AccountBackup>
      *
@@ -43,7 +45,7 @@ class UserBackups extends UserModule
     }
 
     /**
-     * Start a full backup into the home directory, as
+     * Start a full backup into the home directory (list() won't show it), as
      * backup-MM.DD.YYYY_HH-mm-ss_user.tar.gz. It runs in the background:
      * returns its process id, and $email gets a message when it finishes.
      *
@@ -68,7 +70,6 @@ class UserBackups extends UserModule
      * $email gets a message when it finishes.
      *
      * @param  string  $keyName  a key from the account's SSH Access page
-     * @param  string|null  $user  the login on the other server, when it differs from the account's name
      *
      * @throws UapiCallFailed
      * @throws WhmException
@@ -77,7 +78,6 @@ class UserBackups extends UserModule
         string $host,
         string $keyName,
         #[SensitiveParameter] ?string $keyPassphrase = null,
-        ?string $user = null,
         ?string $directory = null,
         ?int $port = null,
         ?string $email = null,
@@ -88,7 +88,6 @@ class UserBackups extends UserModule
             'host' => $host,
             'key_name' => $keyName,
             'key_passphrase' => $keyPassphrase,
-            'user' => $user,
             'directory' => $directory,
             'port' => $port,
             'email' => $email,

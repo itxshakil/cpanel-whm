@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Itxshakil\CpanelWhm\Modules;
 
 use Illuminate\Support\Collection;
+use InvalidArgumentException;
 use Itxshakil\CpanelWhm\Data\FtpAccount;
 use Itxshakil\CpanelWhm\Data\UapiResult;
 use Itxshakil\CpanelWhm\Exceptions\UapiCallFailed;
@@ -13,7 +14,8 @@ use SensitiveParameter;
 
 /**
  * FTP accounts of one cPanel account: Whm::asUser('acme')->ftp()->list().
- * A login is written as name@domain, as list() returns it.
+ * A login is always written in full, name@domain. Without the domain cPanel
+ * would act on the main domain, which can be another login.
  */
 class UserFtp extends UserModule
 {
@@ -39,7 +41,7 @@ class UserFtp extends UserModule
     {
         [$user, $domain] = self::split($login);
 
-        return $this->user->api()->ftp()->addFtp(user: $user, domain: $domain, homedir: $directory, pass: $password, quota: $quotaMegabytes ?? 0);
+        return $this->user->api()->ftp()->addFtp(user: $user, disallowdot: false, domain: $domain, homedir: $directory, pass: $password, quota: $quotaMegabytes ?? 0);
     }
 
     /**
@@ -80,12 +82,18 @@ class UserFtp extends UserModule
     }
 
     /**
-     * @return array{0: string, 1: string|null}
+     * @return array{0: string, 1: string}
+     *
+     * @throws InvalidArgumentException when the login isn't name@domain
      */
     private static function split(string $login): array
     {
         $at = strrpos($login, '@');
 
-        return $at === false ? [$login, null] : [substr($login, 0, $at), substr($login, $at + 1)];
+        if ($at === false || trim(substr($login, 0, $at)) === '' || trim(substr($login, $at + 1)) === '') {
+            throw new InvalidArgumentException("An FTP login is written as name@domain; got [{$login}].");
+        }
+
+        return [trim(substr($login, 0, $at)), trim(substr($login, $at + 1))];
     }
 }

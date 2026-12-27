@@ -230,7 +230,7 @@ class Accounts extends Module
     public function suggestUsername(string $from, ?Closure $isTaken = null): string
     {
         // The part before "@" or the first dot, in plain letters: "Zoë.Smith@x.com" gives "zoesmith".
-        $name = str_contains($from, '@') ? Str::before($from, '@') : Str::before(ltrim($from), '.');
+        $name = str_contains($from, '@') ? Str::before($from, '@') : Str::before((string) preg_replace('/^www\./i', '', trim($from)), '.');
         $base = substr((string) preg_replace('/[^a-z0-9]/', '', mb_strtolower(Str::ascii($name))), 0, 8);
 
         for ($attempt = 0; $attempt < self::SUGGESTION_ATTEMPTS; $attempt++) {

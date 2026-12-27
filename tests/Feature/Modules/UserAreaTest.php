@@ -14,6 +14,7 @@ use Itxshakil\CpanelWhm\Tests\TestCase;
 use Itxshakil\CpanelWhm\WhmRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class UserAreaTest extends TestCase
 {
@@ -81,7 +82,7 @@ final class UserAreaTest extends TestCase
     {
         $fake = Whm::fake([
             'uapi:Variables::get_user_information' => Whm::uapi(['home' => '/home2/acme']),
-            'cpanel' => self::api2([['result' => 1]]),
+            'cpanel' => Whm::sequence(self::api2([['result' => 1]]), self::api2([['result' => 1], ['result' => 1]])),
         ]);
 
         Whm::asUser('acme')->files()->extract('site.zip', 'public_html');
@@ -94,7 +95,7 @@ final class UserAreaTest extends TestCase
     #[Test]
     public function one_failed_file_operation_is_reported(): void
     {
-        Whm::fake(['cpanel' => self::api2([['result' => 1], ['result' => 0, 'err' => 'No such file']])]);
+        Whm::fake(['cpanel' => self::api2([['result' => 1], ['result' => 0, 'err' => 'No such file']]), 'uapi:Variables::get_user_information' => Whm::uapi(['home' => '/home/acme'])]);
 
         $this->expectException(UapiCallFailed::class);
         $this->expectExceptionMessageMatches('/No such file/');
@@ -127,6 +128,9 @@ final class UserAreaTest extends TestCase
         yield ['/'];
         yield ['.'];
         yield ['public_html/..'];
+        yield ['public_html/../../acme'];
+        yield ['  '];
+        yield ['~'];
     }
 
     #[Test]
@@ -206,6 +210,7 @@ final class UserAreaTest extends TestCase
 
         $fake->assertUapiCalled('acme', 'Ftp', 'add_ftp', static fn (array $p): bool => $p['user'] === 'deploy' && $p['domain'] === 'acme.example' && $p['quota'] === 0);
         $fake->assertUapiCalled('acme', 'Ftp', 'delete_ftp', static fn (array $p): bool => $p['destroy'] === 0);
+        $fake->assertUapiCalled('acme', 'Ftp', 'add_ftp', static fn (array $p): bool => $p['disallowdot'] === 0);
     }
 
     #[Test]
@@ -251,8 +256,148 @@ final class UserAreaTest extends TestCase
         yield 'day' => ['2026-10-02', '2026-10-02', null];
         yield 'file name' => ['backup-10.17.2026_23-30-15_acme.tar.gz', '2026-10-17', '2026-10-18 03:30'];
         yield 'object' => [['file' => 'backup-1.tar.gz', 'mtime' => 1_790_000_000], '2026-09-21', '2026-09-21 14:13'];
+        yield 'a real time' => ['2026-10-02T14:30:00Z', '2026-10-02', '2026-10-02 14:30'];
         yield 'impossible date' => ['2026-13-45', null, null];
         yield 'text' => ['weekly', null, null];
         yield 'nothing' => [null, null, null];
+    }
+
+    #[Test]
+    #[TestWith(['acme'])]
+    #[TestWith(['@acme.example'])]
+    #[TestWith(['deploy@'])]
+    public function an_ftp_login_without_its_domain_is_refused(string $login): void
+    {
+        $fake = Whm::fake()->allowStrayCalls();
+
+        try {
+            Whm::asUser('acme')->ftp()->delete($login, deleteFiles: true);
+            self::fail('Expected InvalidArgumentException');
+        } catch (InvalidArgumentException) {
+            $fake->assertNothingSent();
+        }
+    }
+
+    #[Test]
+    #[TestWith(['/home/acme'])]
+    #[TestWith(['/home/acme/'])]
+    #[TestWith(['/home'])]
+    #[TestWith(['/home/acme2/x'])]
+    #[TestWith(['/etc/passwd'])]
+    public function a_full_path_must_be_inside_the_home_directory_to_be_deleted(string $path): void
+    {
+        $fake = Whm::fake(['uapi:Variables::get_user_information' => Whm::uapi(['home' => '/home/acme'])]);
+
+        foreach (['delete', 'trash'] as $method) {
+            try {
+                Whm::asUser('acme')->files()->{$method}($path);
+                self::fail("Expected {$method} to refuse [{$path}]");
+            } catch (InvalidArgumentException) {
+                $fake->assertNotCalled('cpanel');
+                $fake->assertUapiNotCalled('acme', 'Fileman', 'delete_file');
+            }
+        }
+    }
+
+    #[Test]
+    public function a_file_whose_contents_are_missing_is_not_read_as_empty(): void
+    {
+        Whm::fake(['uapi:Fileman::get_file_content' => Whm::sequence(Whm::uapi(['content' => '']), Whm::uapi(['content' => null]))]);
+        $files = Whm::asUser('acme')->files();
+
+        self::assertSame('', $files->read('.htaccess'));
+        $this->expectException(UapiCallFailed::class);
+        $files->read('.htaccess');
+    }
+
+    #[Test]
+    public function every_batch_of_a_long_trash_list_is_sent_before_errors_are_thrown(): void
+    {
+        $fake = Whm::fake([
+            'uapi:Variables::get_user_information' => Whm::uapi(['home' => '/home/acme']),
+            'cpanel' => Whm::sequence(self::api2([['result' => 0, 'err' => 'No such file']]), self::api2(array_fill(0, 10, ['result' => 1]))),
+        ]);
+        $paths = array_map(static fn (int $i): string => "old/{$i}", range(1, 60));
+
+        try {
+            Whm::asUser('acme')->files()->trash(...$paths);
+            self::fail('Expected UapiCallFailed');
+        } catch (UapiCallFailed $exception) {
+            // One failed, and 49 of the first 50 were never mentioned.
+            self::assertStringContainsString('No such file', $exception->getMessage());
+            self::assertStringContainsString('49', $exception->getMessage());
+            $fake->assertCalledTimes('cpanel', 2);
+        }
+    }
+
+    #[Test]
+    public function a_bad_path_anywhere_in_the_list_stops_it_before_anything_is_sent(): void
+    {
+        $fake = Whm::fake()->allowStrayCalls();
+
+        try {
+            Whm::asUser('acme')->files()->trash(...[...array_fill(0, 55, 'old/a'), 'old/a,b']);
+            self::fail('Expected InvalidArgumentException');
+        } catch (InvalidArgumentException) {
+            $fake->assertNothingSent();
+        }
+    }
+
+    #[Test]
+    public function both_documented_shapes_of_a_folder_listing_are_read(): void
+    {
+        $fake = Whm::fake(['uapi:Fileman::list_files' => Whm::uapi(['dirs' => [['file' => 'cgi-bin', 'type' => 'dir']], 'files' => [['file' => 'a.txt', 'type' => 'file']]])]);
+
+        self::assertSame(['cgi-bin', 'a.txt'], Whm::asUser('acme')->files()->list()->pluck('name')->all());
+        $fake->assertUapiCalled('acme', 'Fileman', 'list_files', static fn (array $p): bool => $p['dir'] === '.');
+    }
+
+    #[Test]
+    public function environment_variables_are_encoded_and_can_be_cleared(): void
+    {
+        $fake = Whm::fake(['uapi:WebApp::configure' => Whm::uapi()]);
+
+        Whm::asUser('acme')->webApps()->configure('shop', ['env' => ['A' => 'b']]);
+        $fake->assertUapiCalled('acme', 'WebApp', 'configure', static fn (array $p): bool => $p['env'] === '{"A":"b"}');
+
+        Whm::asUser('acme')->webApps()->configure('shop', ['env' => []]);
+        $fake->assertUapiCalled('acme', 'WebApp', 'configure', static fn (array $p): bool => $p['env'] === '{}');
+    }
+
+    #[Test]
+    public function deleting_an_app_says_what_happens_to_its_database(): void
+    {
+        $fake = Whm::fake(['uapi:WebApp::delete' => Whm::uapi()]);
+
+        Whm::asUser('acme')->webApps()->delete('shop');
+        $fake->assertUapiCalled('acme', 'WebApp', 'delete', static fn (array $p): bool => ! isset($p['delete_database']));
+
+        Whm::asUser('acme')->webApps()->delete('shop', deleteDatabase: false);
+        $fake->assertUapiCalled('acme', 'WebApp', 'delete', static fn (array $p): bool => ($p['delete_database'] ?? null) === 0 && $p['verify'] === 1);
+    }
+
+    #[Test]
+    public function an_addon_domain_is_not_removed_as_an_alias(): void
+    {
+        $fake = Whm::fake(['uapi:Park::listparkeddomains' => Whm::uapi([['domain' => 'alias.example']]), 'uapi:Park::unpark' => Whm::uapi()]);
+
+        Whm::asUser('acme')->domains()->removeAlias('Alias.example');
+        $fake->assertCalledTimes('uapi:Park::unpark', 1);
+
+        $this->expectException(InvalidArgumentException::class);
+        Whm::asUser('acme')->domains()->removeAlias('addon.example');
+    }
+
+    #[Test]
+    public function a_new_cron_job_can_be_removed_by_its_key(): void
+    {
+        $fake = Whm::fake(['cpanel' => static fn (WhmRequest $request): mixed => match ($request->params['cpanel_jsonapi_func']) {
+            'listcron' => self::api2([['linekey' => 'k1', 'count' => 4, 'command' => 'run']]),
+            default => self::api2([['status' => 1, 'linekey' => 'k1']]),
+        }]);
+        $cron = Whm::asUser('acme')->cron();
+
+        self::assertTrue($cron->remove($cron->add('0 3 * * *', 'run')));
+        $fake->assertCalled('cpanel', static fn (array $p): bool => ($p['line'] ?? null) === 4);
     }
 }

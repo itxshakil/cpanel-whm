@@ -35,7 +35,7 @@ class UserWebApps extends UserModule
      */
     public function list(): Collection
     {
-        return collect(self::rows($this->user->api()->webApp()->list()->data))->map(WebApp::fromArray(...))->values();
+        return collect(self::rows($this->user->api()->webApp()->list()->data))->map(static fn (array $row): WebApp => WebApp::fromArray($row))->values();
     }
 
     /**
@@ -74,12 +74,18 @@ class UserWebApps extends UserModule
 
     /**
      * @param  array<string, mixed>  $settings  WebApp::configure's parameters: build_command, startup_command, output_dir, ...
+     *                                          'env' takes an array and replaces every variable the app has
      *
      * @throws UapiCallFailed
      * @throws WhmException
      */
     public function configure(string $name, #[SensitiveParameter] array $settings): UapiResult
     {
+        // An object even when empty: that is how cPanel clears every variable.
+        if (is_array($settings['env'] ?? null)) {
+            $settings['env'] = json_encode((object) $settings['env'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+
         return $this->user->uapi('WebApp', 'configure', [...$settings, 'name' => $name]);
     }
 
@@ -147,14 +153,18 @@ class UserWebApps extends UserModule
     }
 
     /**
-     * Delete the app and its files for good.
+     * Delete the app. Its folder is kept on the server as <name>.bak, settings and
+     * secrets included, until you delete that too.
+     *
+     * @param  bool|null  $deleteDatabase  cPanel refuses to delete an app it made a database for until you say
+     *                                     whether that goes too; null for an app without one
      *
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function delete(string $name): UapiResult
+    public function delete(string $name, ?bool $deleteDatabase = null): UapiResult
     {
-        return $this->user->api()->webApp()->delete(name: $name, verify: true);
+        return $this->user->api()->webApp()->delete(name: $name, verify: true, extra: ['delete_database' => $deleteDatabase]);
     }
 
     /**
@@ -162,6 +172,8 @@ class UserWebApps extends UserModule
      */
     private function stage(array $params): WebApp
     {
-        return WebApp::fromArray($this->user->uapi('WebApp', 'stage', $params, self::STAGE_TIMEOUT)->toArray());
+        $result = $this->user->uapi('WebApp', 'stage', $params, self::STAGE_TIMEOUT);
+
+        return WebApp::fromArray($result->toArray(), $result->warnings);
     }
 }

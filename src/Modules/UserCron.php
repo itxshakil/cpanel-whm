@@ -33,24 +33,28 @@ class UserCron extends UserModule
 
     /**
      * @param  string  $schedule  five fields: minute, hour, day, month, weekday
+     * @return string the new job's key, for update() and remove()
      *
      * @throws InvalidArgumentException when the schedule or command isn't one crontab line
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function add(string $schedule, string $command): void
+    public function add(string $schedule, string $command): string
     {
-        self::check('add_line', $this->user->api2('Cron', 'add_line', self::line($schedule, $command)));
+        return self::check('add_line', $this->user->api2('Cron', 'add_line', self::line($schedule, $command)));
     }
 
     /**
+     * @param  CronJob|string  $job  the job or its key
+     * @return string the job's new key: changing a job changes it
+     *
      * @throws InvalidArgumentException when the schedule or command isn't one crontab line
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function update(CronJob $job, string $schedule, string $command): void
+    public function update(CronJob|string $job, string $schedule, string $command): string
     {
-        self::check('edit_line', $this->user->api2('Cron', 'edit_line', ['linekey' => $job->key, ...self::line($schedule, $command)]));
+        return self::check('edit_line', $this->user->api2('Cron', 'edit_line', ['linekey' => self::key($job), ...self::line($schedule, $command)]));
     }
 
     /**
@@ -58,12 +62,15 @@ class UserCron extends UserModule
      * first: its number may have changed since it was listed. Returns false when
      * it was gone already.
      *
+     * @param  CronJob|string  $job  the job or its key
+     *
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function remove(CronJob $job): bool
+    public function remove(CronJob|string $job): bool
     {
-        $current = $this->list()->first(static fn (CronJob $listed): bool => $listed->key === $job->key);
+        $key = self::key($job);
+        $current = $this->list()->first(static fn (CronJob $listed): bool => $listed->key === $key);
 
         if (! $current instanceof CronJob) {
             return false;
@@ -72,6 +79,11 @@ class UserCron extends UserModule
         self::check('remove_line', $this->user->api2('Cron', 'remove_line', ['line' => $current->line]));
 
         return true;
+    }
+
+    private static function key(CronJob|string $job): string
+    {
+        return $job instanceof CronJob ? $job->key : $job;
     }
 
     /**
@@ -96,10 +108,12 @@ class UserCron extends UserModule
     /**
      * @param  list<array<array-key, mixed>>  $rows
      */
-    private static function check(string $function, array $rows): void
+    private static function check(string $function, array $rows): string
     {
         if (! Value::bool($rows[0]['status'] ?? false)) {
             throw new UapiCallFailed('Cron', $function, new UapiResult(false, $rows, [Value::string($rows[0]['statusmsg'] ?? null) ?? 'cPanel did not say whether the crontab was changed.']));
         }
+
+        return Value::string($rows[0]['linekey'] ?? null) ?? '';
     }
 }

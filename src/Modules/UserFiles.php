@@ -21,8 +21,8 @@ use SensitiveParameter;
  * They are sent as given: never build one from a visitor's input without
  * checking it for "..".
  *
- * upload(), extract() and trash() sign in to cPanel, because WHM can't pass
- * them on. Keep the returned object to do several with one login.
+ * upload(), extract() and trash() sign in to cPanel: WHM can't pass a file on,
+ * and File Manager's own calls are made this way. Keep the returned object to do several with one login.
  */
 class UserFiles extends UserModule
 {
@@ -45,7 +45,14 @@ class UserFiles extends UserModule
      */
     public function list(string $directory = '', bool $hidden = false): Collection
     {
-        return collect(self::rows($this->user->api()->fileman()->listFiles(dir: $directory, includePermissions: true, showHidden: $hidden)->data))
+        $data = $this->user->api()->fileman()->listFiles(dir: $directory === '' ? '.' : $directory, includePermissions: true, showHidden: $hidden)->data;
+
+        // cPanel's documentation shows two lists; real servers send one.
+        if (is_array($data) && (isset($data['dirs']) || isset($data['files']))) {
+            $data = [...self::rows($data['dirs'] ?? null), ...self::rows($data['files'] ?? null)];
+        }
+
+        return collect(self::rows($data))
             ->map(FileEntry::fromArray(...))
             ->values();
     }
@@ -59,9 +66,15 @@ class UserFiles extends UserModule
     public function read(string $path): string
     {
         [$directory, $file] = self::split($path);
-        $content = $this->user->api()->fileman()->getFileContent(dir: $directory, file: $file, toCharset: 'UTF-8', updateHtmlDocumentEncoding: false)->get('content');
+        $result = $this->user->api()->fileman()->getFileContent(dir: $directory, file: $file, toCharset: 'UTF-8', updateHtmlDocumentEncoding: false);
+        $content = $result->get('content');
 
-        return is_scalar($content) ? (string) $content : '';
+        // Not an empty file: someone who edits and saves it would wipe the real one.
+        if (! is_scalar($content)) {
+            throw new UapiCallFailed('Fileman', 'get_file_content', new UapiResult(false, $result->data, ['cPanel did not return the file\'s contents.'], $result->warnings, $result->messages, $result->metadata));
+        }
+
+        return (string) $content;
     }
 
     /**
@@ -128,29 +141,33 @@ class UserFiles extends UserModule
 
     /**
      * Move files or folders to the account's trash, where the customer can still
-     * get them back.
+     * get them back. cPanel can report success for a path that wasn't there, so
+     * list the folder when you need to be sure.
      *
+     * @throws InvalidArgumentException when a path isn't inside the home directory, or holds ".." or a comma
      * @throws UapiCallFailed when any of them could not be moved; the others were
      * @throws WhmException
      */
     public function trash(string ...$paths): void
     {
-        foreach (array_chunk(array_values($paths), 50) as $chunk) {
-            $this->operate('trash', $chunk);
+        if ($paths === []) {
+            return;
         }
+
+        $this->operate('trash', $this->removable(...$paths));
     }
 
     /**
-     * Delete a file for good. Use trash() to keep a way back.
+     * Delete a file, or a folder with everything in it, for good. Use trash() to
+     * keep a way back.
      *
+     * @throws InvalidArgumentException when the path isn't inside the home directory, or holds ".."
      * @throws UapiCallFailed
      * @throws WhmException
      */
     public function delete(string $path): UapiResult
     {
-        self::split($path);
-
-        return $this->user->api()->fileman()->deleteFile(path: $path);
+        return $this->user->api()->fileman()->deleteFile(path: $this->removable($path)[0]);
     }
 
     /**
@@ -186,28 +203,67 @@ class UserFiles extends UserModule
             }
         }
 
-        $params = ['op' => $operation, 'sourcefiles' => implode(',', array_map($this->absolute(...), $paths)), 'doubledecode' => 0];
-
-        if ($target !== null) {
-            $params['destfiles'] = $this->absolute($target);
-        }
-
-        $rows = $this->session()->api2('Fileman', 'fileop', $params, $timeout);
+        $rows = [];
         $errors = [];
 
-        foreach ($rows as $row) {
-            if (! Value::bool($row['result'] ?? false)) {
-                $errors[] = Value::string($row['err'] ?? $row['output'] ?? null) ?? "cPanel could not {$operation} ".(Value::string($row['src'] ?? null) ?? 'a file').'.';
-            }
-        }
+        foreach (array_chunk($paths, 50) as $chunk) {
+            $answer = $this->session()->api2('Fileman', 'fileop', array_filter([
+                'op' => $operation,
+                'sourcefiles' => implode(',', array_map($this->absolute(...), $chunk)),
+                'destfiles' => $target === null ? null : $this->absolute($target),
+                'doubledecode' => 0,
+            ], static fn (int|string|null $value): bool => $value !== null), $timeout);
 
-        if ($rows === []) {
-            $errors[] = "cPanel did not say whether it could {$operation} the files.";
+            foreach ($answer as $row) {
+                if (! Value::bool($row['result'] ?? false)) {
+                    $errors[] = Value::string($row['err'] ?? $row['output'] ?? null) ?? "cPanel could not {$operation} ".(Value::string($row['src'] ?? null) ?? 'a file').'.';
+                }
+            }
+
+            $unanswered = count($chunk) - count($answer);
+
+            if ($unanswered > 0) {
+                $errors[] = "cPanel did not say whether it could {$operation} {$unanswered} of the paths.";
+            }
+
+            $rows = [...$rows, ...$answer];
         }
 
         if ($errors !== []) {
             throw new UapiCallFailed('Fileman', 'fileop', new UapiResult(false, $rows, $errors));
         }
+    }
+
+    /**
+     * The paths, once none of them can reach the home directory itself or
+     * anything outside it. Checked before the first request, for all of them.
+     *
+     * @return non-empty-list<string>
+     *
+     * @throws InvalidArgumentException
+     */
+    private function removable(string $first, string ...$others): array
+    {
+        $paths = [$first, ...array_values($others)];
+
+        foreach ($paths as $path) {
+            self::split($path);
+
+            if (in_array('..', array_map(trim(...), explode('/', $path)), true) || str_starts_with(trim($path), '~')) {
+                throw new InvalidArgumentException("The path [{$path}] is not removed: write it without \"..\" or \"~\".");
+            }
+        }
+
+        foreach ($paths as $path) {
+            // Slashes and dots are folded, so "/home/acme/./" is still the home directory.
+            $folded = '/'.implode('/', array_filter(explode('/', $path), static fn (string $part): bool => ! in_array($part, ['', '.'], true)));
+
+            if (str_starts_with($path, '/') && ! str_starts_with($folded, $this->home().'/')) {
+                throw new InvalidArgumentException("The path [{$path}] is not removed: it isn't inside the account's home directory.");
+            }
+        }
+
+        return $paths;
     }
 
     /**
@@ -220,17 +276,16 @@ class UserFiles extends UserModule
             return $path;
         }
 
-        if ($this->home === null) {
-            $home = Value::string($this->user->uapi('Variables', 'get_user_information', ['name' => 'home'])->get('home'));
+        return rtrim("{$this->home()}/{$path}", '/');
+    }
 
-            if ($home === null) {
-                throw new UapiCallFailed('Variables', 'get_user_information', new UapiResult(false, null, ["cPanel did not return the account's home directory."]));
-            }
-
-            $this->home = rtrim($home, '/');
-        }
-
-        return rtrim("{$this->home}/{$path}", '/');
+    private function home(): string
+    {
+        return $this->home ??= rtrim(
+            Value::string($this->user->uapi('Variables', 'get_user_information', ['name' => 'home'])->get('home'))
+                ?? throw new UapiCallFailed('Variables', 'get_user_information', new UapiResult(false, null, ["cPanel did not return the account's home directory."])),
+            '/',
+        );
     }
 
     private function session(): CpanelUser
@@ -249,13 +304,12 @@ class UserFiles extends UserModule
         $slash = strrpos($trimmed, '/');
         $file = $slash === false ? $trimmed : substr($trimmed, $slash + 1);
 
-        // Guards delete() and trash() too: an empty or "." path is the whole home directory.
-        if (in_array($file, ['', '.', '..'], true)) {
+        if (in_array(trim($file), ['', '.', '..', '~'], true)) {
             throw new InvalidArgumentException("The path [{$path}] doesn't name a file or folder.");
         }
 
         return [match ($slash) {
-            false => '',
+            false => '.',
             0 => '/',
             default => substr($trimmed, 0, $slash),
         }, $file];

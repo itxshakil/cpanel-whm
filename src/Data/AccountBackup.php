@@ -17,11 +17,13 @@ final readonly class AccountBackup
      * @param  CarbonImmutable|null  $createdAt  when it was made, or null when cPanel gave only the day.
      *                                           A file name's time is the server's local time, read in $timezone.
      * @param  string|null  $file  the backup's file name, when cPanel gave one
+     * @param  mixed  $raw  the entry as cPanel sent it
      */
     public function __construct(
         public string $date,
         public ?CarbonImmutable $createdAt = null,
         public ?string $file = null,
+        public mixed $raw = null,
     ) {}
 
     /**
@@ -39,7 +41,7 @@ final readonly class AccountBackup
             $modified = Value::timestamp($entry['mtime'] ?? null)?->setTimezone($timezone);
 
             if ($modified instanceof CarbonImmutable) {
-                return new self($modified->format('Y-m-d'), $modified, $file);
+                return new self($modified->format('Y-m-d'), $modified, $file, $entry);
             }
         }
 
@@ -59,14 +61,22 @@ final readonly class AccountBackup
 
             $made = CarbonImmutable::create($year, $month, $day, $hour, $minute, $second, $timezone);
 
-            return $made instanceof CarbonImmutable ? new self($made->format('Y-m-d'), $made, basename($text)) : null;
+            return $made instanceof CarbonImmutable ? new self($made->format('Y-m-d'), $made, basename($text), $entry) : null;
         }
 
         if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/', $text, $match) !== 1 || ! checkdate((int) $match[2], (int) $match[3], (int) $match[1])) {
             return null;
         }
 
-        // Midnight is how cPanel writes a day without a time.
-        return new self("{$match[1]}-{$match[2]}-{$match[3]}");
+        $date = "{$match[1]}-{$match[2]}-{$match[3]}";
+
+        // Midnight UTC is how cPanel writes a day without a time.
+        if (preg_match('/T(\d{2}:\d{2}:\d{2})(?:\.\d+)?Z$/D', $text, $time) === 1 && $time[1] !== '00:00:00' && strtotime($time[1]) !== false) {
+            $made = CarbonImmutable::parse("{$date} {$time[1]}", 'UTC')->setTimezone($timezone);
+
+            return new self($made->format('Y-m-d'), $made, $file, $entry);
+        }
+
+        return new self($date, null, $file, $entry);
     }
 }

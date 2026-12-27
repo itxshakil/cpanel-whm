@@ -64,7 +64,7 @@ $subdomains->delete('shop.acme.example');
 
 $backups = Whm::asUser('acme')->backups();
 
-$backups->list();                                // Collection<string>: the server's backup dates of this account, as YYYY-MM-DD
+$backups->list();                                // Collection<AccountBackup>: date, createdAt and file of the server's own backups
 $pid = $backups->toHomeDirectory('ops@acme.example');   // starts a full backup in the background; the email hears when it ends
 ```
 
@@ -72,7 +72,7 @@ $pid = $backups->toHomeDirectory('ops@acme.example');   // starts a full backup 
 - Mailbox addresses are always full (`info@acme.example`). An address without a domain throws `InvalidArgumentException` before anything is sent.
 - MySQL names are sent as given. When the server prefixes database names (cPanel's default), they must start with the account's username and an underscore.
 - Changes return the `UapiResult`; failures throw `UapiCallFailed` as usual. All four modules are macroable.
-- Backups to a remote host (`fullbackup_to_scp_with_key`, `_with_password`, `_ftp`) take credentials and a destination, and are under `Whm::asUser('acme')->api()->backup()`.
+- `backups()->toScp()` copies a backup to another server with an SSH key. The password and FTP versions are under `Whm::asUser('acme')->api()->backup()`.
 
 ## Two levels of failure
 
@@ -108,7 +108,7 @@ $files->extract('public_html/site.zip', 'public_html');
 $files->trash('public_html/old', 'public_html/site.zip');
 ```
 
-Paths are relative to the home directory unless they start with `/`. They are sent as given, so check any part that comes from a visitor. An upload cPanel refuses (a virus, a full disk, a file that exists) throws `UapiCallFailed` with its reason.
+Paths are relative to the home directory unless they start with `/`. They are sent as given, so check any part that comes from a visitor. An upload cPanel refuses (a virus, a full disk, a file that exists) throws `UapiCallFailed` with its reason. `delete()` and `trash()` refuse the home directory itself, anything outside it, and paths with `..`.
 
 ## Domains, web apps, cron and FTP
 
@@ -123,8 +123,8 @@ $apps->deploy($app->name);                             // runs in the background
 $apps->find($app->name)?->status;
 
 $cron = Whm::asUser('acme')->cron();
-$cron->add('0 3 * * *', 'php ~/backup.php');
-$cron->remove($cron->list()->first());
+$key = $cron->add('0 3 * * *', 'php ~/backup.php');
+$cron->remove($key);                                   // or a CronJob from $cron->list()
 
 Whm::asUser('acme')->ftp()->create('deploy@acme.example', $password, 'public_html');
 Whm::asUser('acme')->backups()->toScp('backup.example', keyName: 'nightly', directory: '/backups');

@@ -54,12 +54,15 @@ class UserDomains extends UserModule
     }
 
     /**
+     * Remove an alias. Its mailboxes go with it.
+     *
+     * @throws InvalidArgumentException when the account has no such alias; an addon domain would be left half removed
      * @throws UapiCallFailed
      * @throws WhmException
      */
     public function removeAlias(string $domain): UapiResult
     {
-        return $this->user->api()->park()->unpark(domain: $domain);
+        return $this->user->api()->park()->unpark(domain: $this->named($this->aliases(), $domain, 'alias')->domain);
     }
 
     /**
@@ -75,7 +78,7 @@ class UserDomains extends UserModule
     }
 
     /**
-     * Remove an addon domain and its subdomain. The files stay.
+     * Remove an addon domain and its subdomain. Its files stay, but its mailboxes go with it.
      *
      * @throws InvalidArgumentException when the account has no such addon domain
      * @throws UapiCallFailed
@@ -83,13 +86,19 @@ class UserDomains extends UserModule
      */
     public function removeAddon(string $domain): UapiResult
     {
+        $addon = $this->named($this->addons(), $domain, 'addon domain');
+
+        return $this->user->api()->addonDomain()->deladdondomain(domain: $addon->domain, subdomain: $addon->key ?? '');
+    }
+
+    /**
+     * @param  Collection<int, AccountDomain>  $domains
+     */
+    private function named(Collection $domains, string $domain, string $kind): AccountDomain
+    {
         $domain = mb_strtolower(trim($domain));
-        $addon = $this->addons()->first(static fn (AccountDomain $addon): bool => mb_strtolower($addon->domain) === $domain);
 
-        if (! $addon instanceof AccountDomain || $addon->key === null) {
-            throw new InvalidArgumentException("The account [{$this->user->user()}] has no addon domain [{$domain}].");
-        }
-
-        return $this->user->api()->addonDomain()->deladdondomain(domain: $addon->domain, subdomain: $addon->key);
+        return $domains->first(static fn (AccountDomain $listed): bool => mb_strtolower($listed->domain) === $domain)
+            ?? throw new InvalidArgumentException("The account [{$this->user->user()}] has no {$kind} [{$domain}].");
     }
 }

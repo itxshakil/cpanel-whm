@@ -13,6 +13,7 @@ final readonly class ResourceUsage
     /**
      * @param  float|null  $maximum  null when there is no limit
      * @param  string|null  $error  why cPanel couldn't read it
+     * @param  string|null  $unit  cPanel's formatter: format_bytes, format_bytes_per_second, percent, or null for a count
      * @param  array<array-key, mixed>  $raw
      */
     public function __construct(
@@ -21,6 +22,7 @@ final readonly class ResourceUsage
         public ?float $used,
         public ?float $maximum,
         public ?string $error,
+        public ?string $unit,
         public array $raw,
     ) {}
 
@@ -46,6 +48,7 @@ final readonly class ResourceUsage
             maximum: is_numeric($row['maximum'] ?? null) ? (float) $row['maximum'] : null,
             // cPanel documents a string or null; some servers send 0 or false for "none".
             error: is_string($row['error'] ?? null) ? Value::string($row['error']) : null,
+            unit: Value::string($row['formatter'] ?? null),
             raw: $row,
         );
     }

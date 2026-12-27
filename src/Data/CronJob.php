@@ -12,6 +12,7 @@ final readonly class CronJob
     /**
      * @param  string  $key  identifies the line as long as it isn't edited
      * @param  int  $line  its position now; it changes when lines above it are removed
+     * @param  array<array-key, mixed>  $raw
      */
     public function __construct(
         public string $key,
@@ -22,6 +23,7 @@ final readonly class CronJob
         public string $day,
         public string $month,
         public string $weekday,
+        public array $raw,
     ) {}
 
     /**
@@ -49,6 +51,6 @@ final readonly class CronJob
 
         $field = static fn (string $name): string => Value::string($row[$name] ?? null) ?? '*';
 
-        return new self($key, $line, $command, $field('minute'), $field('hour'), $field('day'), $field('month'), $field('weekday'));
+        return new self($key, $line, $command, $field('minute'), $field('hour'), $field('day'), $field('month'), $field('weekday'), $row);
     }
 }
