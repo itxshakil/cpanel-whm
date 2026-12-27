@@ -41,8 +41,8 @@ final class ThirdReviewTest extends TestCase
         }
 
         if ($store === 'redis-like') {
-            // Redis gives numbers back as strings.
-            Cache::extend('redis-like', static fn (): Repository => new Repository(new class extends ArrayStore
+            // Redis gives numbers back as strings. Not static: Laravel 12 binds the closure.
+            Cache::extend('redis-like', fn (): Repository => new Repository(new class extends ArrayStore
             {
                 public function get($key)
                 {
