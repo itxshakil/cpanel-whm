@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Itxshakil\CpanelWhm\Exceptions;
 
 use Itxshakil\CpanelWhm\Support\ConnectionConfig;
+use Itxshakil\CpanelWhm\Support\Redactor;
 use Throwable;
 
 /**
@@ -59,11 +60,12 @@ final class WhmConnectionFailed extends WhmException
 
     /**
      * cURL messages quote the full URL, query string included. GET parameters can
-     * carry anything a caller passed, so the query string is dropped.
+     * carry anything a caller passed, so the query string is dropped. The path of a
+     * cPanel session holds its security token, which is masked.
      */
     public static function sanitise(string $message): string
     {
-        return (string) preg_replace('/\?\S*/', '?[redacted]', $message);
+        return Redactor::redactString((string) preg_replace('/\?\S*/', '?[redacted]', $message));
     }
 
     /**
@@ -73,6 +75,13 @@ final class WhmConnectionFailed extends WhmException
     public function mayHaveReachedServer(): bool
     {
         return $this->mayHaveReachedServer;
+    }
+
+    public function publicMessage(): string
+    {
+        return $this->mayHaveReachedServer
+            ? 'The hosting server took too long to answer. Please check whether the change was made before you try again.'
+            : 'The hosting server could not be reached. Please try again later.';
     }
 
     public function hint(): string

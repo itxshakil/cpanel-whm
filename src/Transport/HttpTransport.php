@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Itxshakil\CpanelWhm\Transport;
 
-use GuzzleHttp\Exception\TransferException;
-use Illuminate\Http\Client\ConnectionException;
+use Closure;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Response;
+use Itxshakil\CpanelWhm\Contracts\OpensCpanelSessions;
 use Itxshakil\CpanelWhm\Contracts\Transport;
 use Itxshakil\CpanelWhm\Enums\HttpMethod;
-use Itxshakil\CpanelWhm\Exceptions\WhmConnectionFailed;
 use Itxshakil\CpanelWhm\Support\ConnectionConfig;
 use Itxshakil\CpanelWhm\WhmRequest;
 
@@ -23,43 +23,32 @@ use Itxshakil\CpanelWhm\WhmRequest;
  *
  * @internal Type-hint Contracts\Transport instead.
  */
-final readonly class HttpTransport implements Transport
+final readonly class HttpTransport implements OpensCpanelSessions, Transport
 {
     public function __construct(private Factory $http) {}
 
+    public function signedInAs(string $user, Closure $signIn): Transport
+    {
+        return new CpanelTransport($this->http, $user, $signIn);
+    }
+
     public function send(ConnectionConfig $config, WhmRequest $request): TransportResponse
     {
-        $pending = $this->http->createPendingRequest()
-            ->withHeaders(['Authorization' => "whm {$config->user}:{$config->token}"])
-            ->acceptJson()
-            ->timeout($request->timeout ?? $config->timeout)
-            ->connectTimeout($config->connectTimeout);
-
-        if (! $config->verifyTls) {
-            $pending = $pending->withoutVerifying();
-        } elseif ($config->caBundle !== null) {
-            $pending = $pending->withOptions(['verify' => $config->caBundle]);
+        // A cPanel account's token works on cPanel's own port only.
+        if ($config->cpanel) {
+            return (new CpanelTransport($this->http, $config->user))->send($config, $request);
         }
 
-        // curl checks the pin whether or not the chain is verified, so a server
-        // reached by IP with a self-signed certificate can still be trusted.
-        if ($config->pinnedPublicKey !== null && defined('CURLOPT_PINNEDPUBLICKEY')) {
-            $pending = $pending->withOptions(['curl' => [CURLOPT_PINNEDPUBLICKEY => $config->pinnedPublicKey]]);
-        }
+        $pending = PendingRequests::make($this->http, $config, $request->timeout)
+            ->withHeaders(['Authorization' => "whm {$config->user}:{$config->token}"]);
 
         $url = $config->endpoint($request->function);
         $params = ['api.version' => 1, ...$request->params];
         $startedAt = hrtime(true);
 
-        try {
-            $response = $request->method === HttpMethod::Post
-                ? $pending->asForm()->post($url, $params)
-                : $pending->get($url, $params);
-        } catch (ConnectionException|TransferException $exception) {
-            // Older Laravel releases let some Guzzle errors (an empty reply, a
-            // receive failure) through unwrapped; both carry the URL and headers.
-            throw WhmConnectionFailed::to($config, $request->function, $exception);
-        }
+        $response = PendingRequests::send($config, $request->function, static fn (): Response => $request->method === HttpMethod::Post
+            ? PendingRequests::post($pending, $url, $params, $request->json)
+            : $pending->get($url, $params));
 
         $json = $response->json();
 

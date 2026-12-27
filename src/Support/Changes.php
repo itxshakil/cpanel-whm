@@ -24,6 +24,10 @@ final class Changes
      */
     public static function made(string $function, array $params): bool
     {
+        if ($function === 'batch') {
+            return self::batchChanges($params);
+        }
+
         $uapi = self::uapiFunction($function, $params);
 
         if ($uapi !== null) {
@@ -31,6 +35,48 @@ final class Changes
         }
 
         return ! FunctionCatalog::isReadOnly($function);
+    }
+
+    /**
+     * Whether any command of a batch changes something. A command that can't be
+     * read with certainty (a repeated parameter, no command at all) counts as one.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    private static function batchChanges(array $params): bool
+    {
+        $commands = 0;
+
+        foreach ($params as $key => $value) {
+            if (preg_match('/^command(?:-\d+)?$/D', $key) !== 1) {
+                continue;
+            }
+
+            $commands++;
+
+            if (! is_string($value)) {
+                return true;
+            }
+
+            [$function, $query] = array_pad(explode('?', $value, 2), 2, '');
+            $inner = [];
+
+            foreach (array_filter(explode('&', $query), static fn (string $pair): bool => $pair !== '') as $pair) {
+                [$name, $argument] = array_map(urldecode(...), array_pad(explode('=', $pair, 2), 2, ''));
+
+                if (isset($inner[$name])) {
+                    return true;
+                }
+
+                $inner[$name] = $argument;
+            }
+
+            if ($function === 'batch' || self::made($function, $inner)) {
+                return true;
+            }
+        }
+
+        return $commands === 0;
     }
 
     /**

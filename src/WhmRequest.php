@@ -14,6 +14,7 @@ final readonly class WhmRequest
 {
     /**
      * @param  array<string, mixed>  $params
+     * @param  bool  $json  the parameters are sent as a JSON body, nested values included
      */
     public function __construct(
         public string $connection,
@@ -21,6 +22,7 @@ final readonly class WhmRequest
         public array $params = [],
         public HttpMethod $method = HttpMethod::Get,
         public ?int $timeout = null,
+        public bool $json = false,
     ) {}
 
     /**
@@ -34,6 +36,7 @@ final readonly class WhmRequest
             'params' => $this->redactedParams(),
             'method' => $this->method->value,
             'timeout' => $this->timeout,
+            'json' => $this->json,
         ];
     }
 
@@ -42,7 +45,7 @@ final readonly class WhmRequest
      */
     public function redacted(): self
     {
-        return new self($this->connection, $this->function, $this->redactedParams(), $this->method, $this->timeout);
+        return new self($this->connection, $this->function, $this->redactedParams(), $this->method, $this->timeout, $this->json);
     }
 
     /**

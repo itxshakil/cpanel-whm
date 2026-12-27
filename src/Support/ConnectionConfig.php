@@ -25,6 +25,11 @@ final readonly class ConnectionConfig implements JsonSerializable
     public const array CPANEL_PORTS = [2082, 2083, 2095, 2096];
 
     /**
+     * Ports that serve WHM. A cPanel account's token doesn't work on them.
+     */
+    private const array WHM_PORTS = [2086, 2087];
+
+    /**
      * curl's public key pin format: one or more sha256//<base64 of the SPKI hash>, separated by ";".
      */
     private const string PIN_PATTERN = '#^sha256//[A-Za-z0-9+/]{43}=(?:;sha256//[A-Za-z0-9+/]{43}=)*$#';
@@ -33,6 +38,8 @@ final readonly class ConnectionConfig implements JsonSerializable
      * @param  string|null  $caBundle  a CA file to verify the certificate against, instead of the system's
      * @param  string|null  $pinnedPublicKey  sha256//... pins; the certificate's public key must match one
      * @param  string|null  $timezone  the server's timezone, for the calendar day of backup dates
+     * @param  bool  $readOnly  refuse every call that changes something, before it is sent
+     * @param  bool  $cpanel  the token belongs to one cPanel account, not to WHM
      */
     public function __construct(
         public string $name,
@@ -51,6 +58,8 @@ final readonly class ConnectionConfig implements JsonSerializable
         public ?string $pinnedPublicKey = null,
         public ?string $timezone = null,
         public bool $allowInsecureHttp = false,
+        public bool $readOnly = false,
+        public bool $cpanel = false,
     ) {}
 
     /**
@@ -120,8 +129,14 @@ final readonly class ConnectionConfig implements JsonSerializable
         }
 
         $user = self::string($config['user'] ?? null);
+        $cpanel = self::isCpanel($name, $config['api'] ?? null);
 
-        [$scheme, $host, $port] = self::parseHost($name, $rawHost);
+        // WHM defaults to root. A cPanel token has no such default: it belongs to one account.
+        if ($cpanel && $user === '') {
+            throw InvalidConfiguration::missing($name, 'user', "the connection's 'user'");
+        }
+
+        [$scheme, $host, $port] = self::parseHost($name, $rawHost, $cpanel);
 
         $caBundle = self::string($config['ca_bundle'] ?? null);
 
@@ -161,6 +176,8 @@ final readonly class ConnectionConfig implements JsonSerializable
             pinnedPublicKey: $pin !== '' ? $pin : null,
             timezone: $timezone !== '' ? $timezone : null,
             allowInsecureHttp: (bool) ($config['allow_insecure_http'] ?? false),
+            readOnly: self::flag($config['read_only'] ?? false),
+            cpanel: $cpanel,
         );
     }
 
@@ -250,13 +267,15 @@ final readonly class ConnectionConfig implements JsonSerializable
             pinnedPublicKey: $this->pinnedPublicKey,
             timezone: $this->timezone,
             allowInsecureHttp: $this->allowInsecureHttp,
+            readOnly: $this->readOnly,
+            cpanel: $this->cpanel,
         );
     }
 
     /**
      * @return array{0: string, 1: string, 2: int}
      */
-    private static function parseHost(string $name, string $rawHost): array
+    private static function parseHost(string $name, string $rawHost, bool $cpanel): array
     {
         $withScheme = preg_match('#^[a-z][a-z0-9+.-]*://#i', $rawHost) === 1 ? $rawHost : "https://{$rawHost}";
         $parts = parse_url($withScheme);
@@ -271,13 +290,45 @@ final readonly class ConnectionConfig implements JsonSerializable
             throw InvalidConfiguration::invalidHost($name, $rawHost);
         }
 
-        $port = $parts['port'] ?? ($scheme === 'https' ? 2087 : 2086);
+        $port = $parts['port'] ?? match ([$cpanel, $scheme]) {
+            [true, 'https'] => 2083,
+            [true, 'http'] => 2082,
+            [false, 'https'] => 2087,
+            default => 2086,
+        };
 
-        if (in_array($port, self::CPANEL_PORTS, true)) {
+        if (! $cpanel && in_array($port, self::CPANEL_PORTS, true)) {
             throw InvalidConfiguration::cpanelPort($name, $port);
         }
 
+        if ($cpanel && in_array($port, self::WHM_PORTS, true)) {
+            throw InvalidConfiguration::whmPort($name, $port);
+        }
+
         return [$scheme, mb_strtolower($parts['host']), $port];
+    }
+
+    /**
+     * @throws InvalidConfiguration
+     */
+    private static function isCpanel(string $name, mixed $api): bool
+    {
+        return match (is_string($api) ? mb_strtolower(trim($api)) : $api) {
+            null, '', 'whm' => false,
+            'cpanel' => true,
+            default => throw InvalidConfiguration::invalidApi($name),
+        };
+    }
+
+    /**
+     * A safety switch must not turn off because .env gave it as the text "yes" or "on".
+     * Only a clear "no" counts as off; anything else is on.
+     */
+    private static function flag(mixed $value): bool
+    {
+        return is_string($value)
+            ? ! in_array(mb_strtolower(trim($value)), ['', '0', 'false', 'no', 'off'], true)
+            : (bool) $value;
     }
 
     private static function string(mixed $value): string

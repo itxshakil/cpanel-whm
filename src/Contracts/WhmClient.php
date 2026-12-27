@@ -56,6 +56,23 @@ interface WhmClient
     public function call(string $function, #[SensitiveParameter] array $params = [], ?HttpMethod $method = null, ?int $timeout = null): WhmResponse;
 
     /**
+     * Call a function that takes a JSON body, such as php_fpm_config_set. Nested
+     * arrays are sent as they are, and nulls are kept.
+     *
+     * @param  array<string, mixed>  $body
+     *
+     * @throws WhmException
+     */
+    public function callJson(string $function, #[SensitiveParameter] array $body = [], ?int $timeout = null): WhmResponse;
+
+    /**
+     * A copy of this client that sends UAPI and cPanel API 2 calls straight to
+     * cPanel, signed in as the account. Use Whm::asUser($user)->session(), which
+     * gives you the typed account modules on top of it.
+     */
+    public function signedInAs(string $user): static;
+
+    /**
      * A copy of this client that caches read-only calls for $ttl:
      * Whm::cache(300)->accounts()->list(). Calls that change something are never cached.
      */

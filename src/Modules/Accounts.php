@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Itxshakil\CpanelWhm\Modules;
 
+use Closure;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Itxshakil\CpanelWhm\Data\Account;
 use Itxshakil\CpanelWhm\Data\CreatedAccount;
@@ -16,6 +18,7 @@ use Itxshakil\CpanelWhm\Events\AccountModified;
 use Itxshakil\CpanelWhm\Events\AccountPackageChanged;
 use Itxshakil\CpanelWhm\Events\AccountPasswordChanged;
 use Itxshakil\CpanelWhm\Events\AccountRemoved;
+use Itxshakil\CpanelWhm\Exceptions\AccountChangeRefused;
 use Itxshakil\CpanelWhm\Exceptions\AccountNotFound;
 use Itxshakil\CpanelWhm\Exceptions\InvalidUsername;
 use Itxshakil\CpanelWhm\Exceptions\WhmCommandFailed;
@@ -27,6 +30,7 @@ use Itxshakil\CpanelWhm\Support\Passwords;
 use Itxshakil\CpanelWhm\Support\Redactor;
 use Itxshakil\CpanelWhm\Support\UsernameRules;
 use Itxshakil\CpanelWhm\WhmResponse;
+use RuntimeException;
 use SensitiveParameter;
 
 /**
@@ -40,6 +44,13 @@ class Accounts extends Module
      * well over the default timeout on a busy server.
      */
     public const int CREATE_TIMEOUT = 120;
+
+    /**
+     * "You cannot change backup settings." and the like. Other warnings are advice.
+     */
+    private const string REFUSED_CHANGE = '/\byou (?:cannot|can not|can\'t|may not|do not have permission to|are not (?:allowed|permitted|authorized) to)\b/i';
+
+    private const int SUGGESTION_ATTEMPTS = 10;
 
     /**
      * Create an account. The username is checked against cPanel's rules first.
@@ -208,6 +219,37 @@ class Accounts extends Module
     }
 
     /**
+     * A free username made from an email address, a domain or a name. It keeps to
+     * eight characters, since some servers require the first eight to be unique.
+     *
+     * @param  (Closure(string): bool)|null  $isTaken  also skip names your own records hold, such as those of removed accounts
+     *
+     * @throws RuntimeException when no free name was found
+     * @throws WhmException when WHM cannot be reached
+     */
+    public function suggestUsername(string $from, ?Closure $isTaken = null): string
+    {
+        // The part before "@" or the first dot, in plain letters: "Zoë.Smith@x.com" gives "zoesmith".
+        $name = str_contains($from, '@') ? Str::before($from, '@') : Str::before(ltrim($from), '.');
+        $base = substr((string) preg_replace('/[^a-z0-9]/', '', mb_strtolower(Str::ascii($name))), 0, 8);
+
+        for ($attempt = 0; $attempt < self::SUGGESTION_ATTEMPTS; $attempt++) {
+            $candidate = $attempt === 0 ? $base : substr($base, 0, 4).mb_strtolower(Str::random(4));
+
+            // A digit or "test" at the start is refused; a letter in front fixes both.
+            if (! UsernameRules::passes($candidate)) {
+                $candidate = substr('u'.$candidate, 0, 8);
+            }
+
+            if (UsernameRules::passes($candidate) && ! ($isTaken instanceof Closure && $isTaken($candidate)) && $this->isUsernameAvailable($candidate)) {
+                return $candidate;
+            }
+        }
+
+        throw new RuntimeException('No free username was found after '.self::SUGGESTION_ATTEMPTS.' attempts.');
+    }
+
+    /**
      * Delete an account and its data. This cannot be undone.
      *
      * @throws WhmException
@@ -288,6 +330,7 @@ class Accounts extends Module
      *
      * @param  array<string, mixed>  $changes
      *
+     * @throws AccountChangeRefused when WHM reports success but its warnings say it refused a change
      * @throws WhmException
      */
     public function modify(string $user, array $changes): WhmResponse
@@ -296,6 +339,12 @@ class Accounts extends Module
         $user = UsernameRules::normalise($user);
 
         $response = $this->client->call('modifyacct', ['user' => $user, ...$changes], HttpMethod::Post);
+        $refused = array_filter($response->warnings(), static fn (string $warning): bool => preg_match(self::REFUSED_CHANGE, $warning) === 1);
+
+        // WHM answers "success" even when it refused a change, and says so only in a warning.
+        if ($refused !== []) {
+            throw new AccountChangeRefused('modifyacct', implode(' ', $refused), $response);
+        }
 
         $this->client->dispatch(new AccountModified($this->client->config()->name, $user, Redactor::redact($changes)));
 

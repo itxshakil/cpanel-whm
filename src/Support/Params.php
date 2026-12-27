@@ -6,6 +6,7 @@ namespace Itxshakil\CpanelWhm\Support;
 
 use BackedEnum;
 use InvalidArgumentException;
+use Itxshakil\CpanelWhm\Data\Upload;
 use Stringable;
 
 /**
@@ -14,6 +15,7 @@ use Stringable;
  * - null is left out, so optional arguments that were not given are not sent;
  * - true/false become 1/0;
  * - a backed enum becomes its value, a Stringable its string;
+ * - an Upload is kept, and makes the request multipart;
  * - a list becomes WHM's repeated parameters: name, name-1, name-2, ...
  *
  * Anything else that isn't a scalar is refused. WHM reads flat form fields, so
@@ -26,7 +28,7 @@ final class Params
 {
     /**
      * @param  array<array-key, mixed>  $params
-     * @return array<string, int|float|string>
+     * @return array<string, int|float|string|Upload>
      *
      * @throws InvalidArgumentException when a value can't be sent as a form field
      */
@@ -59,9 +61,10 @@ final class Params
         return $out;
     }
 
-    private static function scalar(string $key, mixed $value): int|float|string
+    private static function scalar(string $key, mixed $value): int|float|string|Upload
     {
         return match (true) {
+            $value instanceof Upload => $value,
             is_bool($value) => (int) $value,
             is_scalar($value) => $value,
             $value instanceof BackedEnum => $value->value,

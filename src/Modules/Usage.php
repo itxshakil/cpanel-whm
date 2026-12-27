@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Itxshakil\CpanelWhm\Modules;
 
+use DateTimeImmutable;
+use DateTimeInterface;
 use Illuminate\Support\Collection;
 use Itxshakil\CpanelWhm\Data\AccountUsage;
 use Itxshakil\CpanelWhm\Data\BandwidthUsage;
 use Itxshakil\CpanelWhm\Data\DiskUsage;
+use Itxshakil\CpanelWhm\Data\MailStats;
 use Itxshakil\CpanelWhm\Data\Value;
 use Itxshakil\CpanelWhm\Exceptions\WhmException;
 use Itxshakil\CpanelWhm\Support\Filter;
@@ -106,6 +109,30 @@ class Usage extends Module
     public function nearLimit(float $percent = 90.0, bool $fresh = false): Collection
     {
         return $this->all($fresh)->filter(static fn (AccountUsage $usage): bool => $usage->isNearLimit($percent))->values();
+    }
+
+    /**
+     * Outgoing mail per account between two moments, most failures first. Good
+     * for finding an account that sends spam. Mail from outside and from the
+     * server itself is left out.
+     *
+     * @param  DateTimeInterface|null  $until  now when null
+     * @return Collection<int, MailStats>
+     *
+     * @throws WhmException
+     */
+    public function mail(DateTimeInterface $since, ?DateTimeInterface $until = null): Collection
+    {
+        $response = $this->client->call('emailtrack_user_stats', [
+            'starttime' => $since->getTimestamp(),
+            'endtime' => ($until ?? new DateTimeImmutable)->getTimestamp(),
+        ]);
+
+        return collect($this->rows($response->get('records')))
+            ->map(MailStats::fromArray(...))
+            ->reject(static fn (MailStats $stats): bool => in_array($stats->user, ['', '-remote-', '-system-'], true))
+            ->sort(static fn (MailStats $a, MailStats $b): int => [$b->failed, $b->sent, $a->user] <=> [$a->failed, $a->sent, $b->user])
+            ->values();
     }
 
     /**

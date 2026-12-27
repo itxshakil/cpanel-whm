@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Itxshakil\CpanelWhm;
 
+use InvalidArgumentException;
 use Itxshakil\CpanelWhm\Contracts\WhmClient;
+use Itxshakil\CpanelWhm\Data\Upload;
 use Itxshakil\CpanelWhm\Events\WhmFunctionSucceeded;
 use Itxshakil\CpanelWhm\Exceptions\WhmException;
 use Itxshakil\CpanelWhm\Support\Changes;
@@ -44,7 +46,15 @@ final class WhmBatch
      */
     public function add(string $function, #[SensitiveParameter] array $params = []): self
     {
-        $this->commands[] = ['function' => $function, 'params' => Params::normalise($params)];
+        $params = Params::normalise($params);
+
+        foreach ($params as $key => $value) {
+            if ($value instanceof Upload) {
+                throw new InvalidArgumentException("Parameter [{$key}] is a file, and a batch can't carry one. Call the function on its own.");
+            }
+        }
+
+        $this->commands[] = ['function' => $function, 'params' => $params];
 
         return $this;
     }

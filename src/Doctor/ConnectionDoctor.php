@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Itxshakil\CpanelWhm\Doctor;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Itxshakil\CpanelWhm\Contracts\WhmClient;
@@ -102,7 +103,12 @@ final readonly class ConnectionDoctor
         $startedAt = hrtime(true);
 
         try {
-            $version = $client->server()->version();
+            // One account's token can't call WHM's version, so it reads its own name instead.
+            $version = $config->cpanel ? null : $client->server()->version();
+
+            if ($version === null) {
+                $client->asUser($config->user)->uapi('Variables', 'get_user_information', ['name' => 'user']);
+            }
         } catch (WhmAuthenticationFailed|WhmPermissionDenied $whmException) {
             // WHM answered and refused the token: the API itself is fine.
             $results[] = CheckResult::pass(self::API, 'WHM answered');
@@ -119,6 +125,16 @@ final readonly class ConnectionDoctor
         $latencyMs = (hrtime(true) - $startedAt) / 1_000_000;
         $results[] = CheckResult::pass(self::API, 'WHM answered');
         $results[] = CheckResult::pass(self::AUTH, "token accepted for {$config->user}");
+
+        if ($version === null) {
+            foreach ([self::PRIVILEGES, self::FUNCTIONS, self::VERSION] as $name) {
+                $results[] = CheckResult::skip($name, 'skipped: this is a cPanel account, not WHM');
+            }
+
+            $results[] = $this->latency($latencyMs, $config);
+
+            return $this->finish($connection, $target, $results);
+        }
 
         foreach ([$this->privileges($client), $this->functions($client)] as $result) {
             $results[] = $result;
@@ -219,7 +235,7 @@ final readonly class ConnectionDoctor
                 : CheckResult::warn(self::TLS, "certificate not trusted; verification is off (WHM_VERIFY_TLS=false){$validity}", "Pin the certificate's key with WHM_PINNED_PUBLIC_KEY so the token cannot be intercepted.{$pinHint}");
         }
 
-        if ($certificate->validTo !== null && $certificate->validTo->lessThan(now()->addDays(self::CERTIFICATE_WARNING_DAYS))) {
+        if ($certificate->validTo !== null && $certificate->validTo->lessThan(CarbonImmutable::now()->addDays(self::CERTIFICATE_WARNING_DAYS))) {
             return CheckResult::warn(self::TLS, "certificate expires on {$expiry}", 'Renew it soon, or calls will start failing.');
         }
 

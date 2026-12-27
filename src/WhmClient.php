@@ -9,15 +9,19 @@ use DateTimeInterface;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Itxshakil\CpanelWhm\Api\WhmApi;
+use Itxshakil\CpanelWhm\Contracts\OpensCpanelSessions;
 use Itxshakil\CpanelWhm\Contracts\Transport;
 use Itxshakil\CpanelWhm\Contracts\WhmClient as WhmClientContract;
+use Itxshakil\CpanelWhm\Data\LoginSession;
 use Itxshakil\CpanelWhm\Enums\HttpMethod;
 use Itxshakil\CpanelWhm\Events\WhmFunctionSucceeded;
 use Itxshakil\CpanelWhm\Events\WhmRequestFailed;
 use Itxshakil\CpanelWhm\Events\WhmRequestSending;
 use Itxshakil\CpanelWhm\Events\WhmResponseReceived;
 use Itxshakil\CpanelWhm\Exceptions\InvalidConfiguration;
+use Itxshakil\CpanelWhm\Exceptions\ReadOnlyConnection;
 use Itxshakil\CpanelWhm\Exceptions\UapiCallFailed;
 use Itxshakil\CpanelWhm\Exceptions\WhmAuthenticationFailed;
 use Itxshakil\CpanelWhm\Exceptions\WhmCommandFailed;
@@ -45,8 +49,10 @@ use Itxshakil\CpanelWhm\Support\ConnectionConfig;
 use Itxshakil\CpanelWhm\Support\FunctionCatalog;
 use Itxshakil\CpanelWhm\Support\Params;
 use Itxshakil\CpanelWhm\Support\Redactor;
+use Itxshakil\CpanelWhm\Transport\HttpTransport;
 use Itxshakil\CpanelWhm\Transport\TransportResponse;
 use SensitiveParameter;
+use Throwable;
 
 final class WhmClient implements WhmClientContract
 {
@@ -98,10 +104,72 @@ final class WhmClient implements WhmClientContract
         private readonly ?HttpMethod $httpMethod = null,
     ) {}
 
+    /**
+     * Without this a dump would walk into the event dispatcher, and through it
+     * print the whole application, config and token included.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return ['config' => $this->config, 'transport' => $this->transport::class];
+    }
+
+    /**
+     * A client without Laravel, for a plain PHP script or another framework:
+     *
+     *     $whm = WhmClient::connect(['host' => 'server.example.com', 'token' => $token]);
+     *
+     * The array takes the same keys as a connection in config/cpanel-whm.php.
+     * In a Laravel app use Whm::build(), which adds events, caching and Whm::fake().
+     *
+     * @param  array<string, mixed>  $config
+     *
+     * @throws InvalidConfiguration
+     */
+    public static function connect(#[SensitiveParameter] array $config, string $name = 'main', ?Dispatcher $events = null, ?CacheFactory $cache = null): self
+    {
+        return new self(ConnectionConfig::fromArray($name, $config), new HttpTransport(new HttpFactory), $events, $cache);
+    }
+
     public function call(string $function, #[SensitiveParameter] array $params = [], ?HttpMethod $method = null, ?int $timeout = null): WhmResponse
     {
         $params = Params::normalise($params);
-        $method = HttpMethod::for($function, $params, $this->httpMethod ?? $method);
+
+        return $this->run($function, $params, HttpMethod::for($function, $params, $this->httpMethod ?? $method), $timeout, false);
+    }
+
+    public function callJson(string $function, #[SensitiveParameter] array $body = [], ?int $timeout = null): WhmResponse
+    {
+        return $this->run($function, $body, HttpMethod::Post, $timeout, true);
+    }
+
+    public function signedInAs(string $user): static
+    {
+        // A cPanel token is signed in as its account already, and a fake answers every call itself.
+        if ($this->config->cpanel || ! $this->transport instanceof OpensCpanelSessions) {
+            return $this;
+        }
+
+        return $this->with(transport: $this->transport->signedInAs($user, fn (): LoginSession => $this->withoutCache()->sessions()->create($user)));
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     *
+     * @throws WhmException
+     */
+    private function run(string $function, array $params, HttpMethod $method, ?int $timeout, bool $json): WhmResponse
+    {
+        if ($this->config->cpanel && ! in_array($function, ['uapi_cpanel', 'cpanel'], true)) {
+            throw InvalidConfiguration::needsWhm($this->config->name, $function);
+        }
+
+        // Before anything else, so no path (batches, raw calls, sessions) gets around it.
+        if ($this->config->readOnly && Changes::made($function, $params)) {
+            throw ReadOnlyConnection::refuses($this->config->name, $function);
+        }
+
         $readOnly = FunctionCatalog::isReadOnly($function);
 
         // An explicit $timeout is the caller's choice and wins.
@@ -121,19 +189,26 @@ final class WhmClient implements WhmClientContract
                 return $cached;
             }
 
-            $response = $this->send($function, $params, $method, $timeout, $readOnly);
+            $response = $this->send($function, $params, $method, $timeout, $readOnly, $json);
             $store->put($key, $response, $this->cacheTtl);
 
             return $response;
         }
 
-        $response = $this->send($function, $params, $method, $timeout, $readOnly);
+        $response = $this->send($function, $params, $method, $timeout, $readOnly, $json);
 
         // A change makes this server's cached reads stale (a new account, a suspension, ...).
         // WHM has already made the change by now. A cache store that is down must
         // not turn it into a failure, or the caller retries a change that worked.
         if (! $readOnly) {
-            rescue($this->flushCache(...));
+            try {
+                $this->flushCache();
+            } catch (Throwable $throwable) {
+                // report() exists in Laravel only.
+                if (function_exists('report')) {
+                    report($throwable);
+                }
+            }
         }
 
         // A batch fires one per successful command instead; see WhmBatch::send().
@@ -161,29 +236,29 @@ final class WhmClient implements WhmClientContract
             throw new InvalidConfiguration('Whm::cache() needs Laravel\'s cache; this client was built without it.');
         }
 
-        return new self($this->config, $this->transport, $this->events, $this->cache, $ttl, $store ?? $this->cacheStore, $this->cachePrefix, $this->httpMethod);
+        return $this->with(cacheTtl: $ttl, cacheStore: $store);
     }
 
     public function withoutCache(): static
     {
         return $this->cacheTtl === null
             ? $this
-            : new self($this->config, $this->transport, $this->events, $this->cache, null, $this->cacheStore, $this->cachePrefix, $this->httpMethod);
+            : $this->with(cached: false);
     }
 
     public function withoutRetries(): static
     {
-        return new self($this->config->withoutRetries(), $this->transport, $this->events, $this->cache, $this->cacheTtl, $this->cacheStore, $this->cachePrefix, $this->httpMethod);
+        return $this->with(config: $this->config->withoutRetries());
     }
 
     public function withHttpMethod(HttpMethod $method): static
     {
-        return new self($this->config, $this->transport, $this->events, $this->cache, $this->cacheTtl, $this->cacheStore, $this->cachePrefix, $method);
+        return $this->with(httpMethod: $method);
     }
 
     public function timeout(int $seconds, ?int $connect = null): static
     {
-        return new self($this->config->withTimeouts($seconds, $connect), $this->transport, $this->events, $this->cache, $this->cacheTtl, $this->cacheStore, $this->cachePrefix, $this->httpMethod);
+        return $this->with(config: $this->config->withTimeouts($seconds, $connect));
     }
 
     public function dispatch(object $event): void
@@ -287,6 +362,30 @@ final class WhmClient implements WhmClientContract
     }
 
     /**
+     * A copy with some properties changed. Every copy goes through here, so a
+     * new property only has to be carried over in one place.
+     */
+    private function with(
+        ?ConnectionConfig $config = null,
+        ?Transport $transport = null,
+        int|DateInterval|DateTimeInterface|null $cacheTtl = null,
+        ?string $cacheStore = null,
+        ?HttpMethod $httpMethod = null,
+        bool $cached = true,
+    ): static {
+        return new self(
+            $config ?? $this->config,
+            $transport ?? $this->transport,
+            $this->events,
+            $this->cache,
+            $cached ? $cacheTtl ?? $this->cacheTtl : null,
+            $cacheStore ?? $this->cacheStore,
+            $this->cachePrefix,
+            $httpMethod ?? $this->httpMethod,
+        );
+    }
+
+    /**
      * The server and user are part of the key, so two apps or tenants that
      * reuse a connection name never read each other's answers. The generation
      * changes on every flushCache().
@@ -331,12 +430,12 @@ final class WhmClient implements WhmClientContract
      *
      * @throws WhmException
      */
-    private function send(string $function, array $params, HttpMethod $method, ?int $timeout, bool $readOnly): WhmResponse
+    private function send(string $function, array $params, HttpMethod $method, ?int $timeout, bool $readOnly, bool $json): WhmResponse
     {
         $attempts = $readOnly ? 1 + $this->config->retries : 1;
 
         for ($attempt = 1; ; $attempt++) {
-            $request = new WhmRequest($this->config->name, $function, $params, $method, $timeout);
+            $request = new WhmRequest($this->config->name, $function, $params, $method, $timeout, $json);
 
             try {
                 return $this->attempt($request);

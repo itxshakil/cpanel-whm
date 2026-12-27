@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Itxshakil\CpanelWhm\Enums;
 
+use Itxshakil\CpanelWhm\Data\Upload;
 use Itxshakil\CpanelWhm\Support\FunctionCatalog;
 use Itxshakil\CpanelWhm\Support\Redactor;
 
@@ -22,7 +23,9 @@ enum HttpMethod: string
      */
     public static function for(string $function, array $params = [], ?self $requested = null): self
     {
-        if (Redactor::containsSensitive($params)) {
+        $hasFile = array_filter($params, static fn (mixed $value): bool => $value instanceof Upload) !== [];
+
+        if ($hasFile || Redactor::containsSensitive($params)) {
             return self::Post;
         }
 

@@ -13,6 +13,7 @@ use Itxshakil\CpanelWhm\Contracts\WhmClient as WhmClientContract;
 use Itxshakil\CpanelWhm\Doctor\ConnectionDoctor;
 use Itxshakil\CpanelWhm\Doctor\ConnectionReport;
 use Itxshakil\CpanelWhm\Exceptions\InvalidConfiguration;
+use Itxshakil\CpanelWhm\Modules\CpanelUser;
 use Itxshakil\CpanelWhm\Support\ConnectionConfig;
 use Itxshakil\CpanelWhm\Testing\WhmFake;
 use Itxshakil\CpanelWhm\Transport\HttpTransport;
@@ -62,6 +63,27 @@ class WhmManager
         $name ??= $this->getDefaultConnection();
 
         return $this->clients[$name] ??= $this->makeClient($this->configFor($name));
+    }
+
+    /**
+     * The account a cPanel connection ('api' => 'cpanel') belongs to, for people
+     * who have a cPanel API token but no WHM access:
+     *
+     *     Whm::cpanel('acme')->email()->list();
+     *
+     * @throws InvalidConfiguration when the connection is a WHM connection
+     */
+    public function cpanel(?string $connection = null): CpanelUser
+    {
+        $client = $this->connection($connection);
+        $config = $client->config();
+
+        // Whm::fake() without any WHM settings stands in for either kind.
+        if (! $config->cpanel && ! $this->fake instanceof WhmFake) {
+            throw InvalidConfiguration::notCpanel($config->name);
+        }
+
+        return $client->asUser($config->user);
     }
 
     /**

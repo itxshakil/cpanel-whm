@@ -22,6 +22,15 @@ abstract class WhmException extends RuntimeException
     }
 
     /**
+     * A message you can show to your own customers. It never names the server,
+     * the connection, a function or another account; use getMessage() for logs.
+     */
+    public function publicMessage(): string
+    {
+        return 'The hosting server could not complete this request. Please try again later.';
+    }
+
+    /**
      * A copy that is safe to hand to event listeners and logs. Exceptions that
      * carry no WHM output return themselves; the others mask secrets in it.
      */

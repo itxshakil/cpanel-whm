@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Itxshakil\CpanelWhm\Modules;
+
+use Illuminate\Support\Collection;
+use Itxshakil\CpanelWhm\Data\FtpAccount;
+use Itxshakil\CpanelWhm\Data\UapiResult;
+use Itxshakil\CpanelWhm\Exceptions\UapiCallFailed;
+use Itxshakil\CpanelWhm\Exceptions\WhmException;
+use SensitiveParameter;
+
+/**
+ * FTP accounts of one cPanel account: Whm::asUser('acme')->ftp()->list().
+ * A login is written as name@domain, as list() returns it.
+ */
+class UserFtp extends UserModule
+{
+    /**
+     * @return Collection<int, FtpAccount>
+     *
+     * @throws UapiCallFailed
+     * @throws WhmException
+     */
+    public function list(): Collection
+    {
+        return collect(self::rows($this->user->api()->ftp()->listFtpWithDisk()->data))->map(FtpAccount::fromArray(...))->values();
+    }
+
+    /**
+     * @param  string  $directory  the only folder the login can see, relative to the home directory
+     * @param  int|null  $quotaMegabytes  null for no limit
+     *
+     * @throws UapiCallFailed
+     * @throws WhmException
+     */
+    public function create(string $login, #[SensitiveParameter] string $password, string $directory, ?int $quotaMegabytes = null): UapiResult
+    {
+        [$user, $domain] = self::split($login);
+
+        return $this->user->api()->ftp()->addFtp(user: $user, domain: $domain, homedir: $directory, pass: $password, quota: $quotaMegabytes ?? 0);
+    }
+
+    /**
+     * @throws UapiCallFailed
+     * @throws WhmException
+     */
+    public function changePassword(string $login, #[SensitiveParameter] string $password): UapiResult
+    {
+        [$user, $domain] = self::split($login);
+
+        return $this->user->api()->ftp()->passwd(pass: $password, user: $user, domain: $domain);
+    }
+
+    /**
+     * @param  int|null  $megabytes  null for no limit
+     *
+     * @throws UapiCallFailed
+     * @throws WhmException
+     */
+    public function setQuota(string $login, ?int $megabytes): UapiResult
+    {
+        [$user, $domain] = self::split($login);
+
+        return $this->user->api()->ftp()->setQuota(user: $user, domain: $domain, quota: $megabytes ?? 0);
+    }
+
+    /**
+     * @param  bool  $deleteFiles  also delete the login's folder and everything in it
+     *
+     * @throws UapiCallFailed
+     * @throws WhmException
+     */
+    public function delete(string $login, bool $deleteFiles = false): UapiResult
+    {
+        [$user, $domain] = self::split($login);
+
+        return $this->user->api()->ftp()->deleteFtp(user: $user, destroy: $deleteFiles, domain: $domain);
+    }
+
+    /**
+     * @return array{0: string, 1: string|null}
+     */
+    private static function split(string $login): array
+    {
+        $at = strrpos($login, '@');
+
+        return $at === false ? [$login, null] : [substr($login, 0, $at), substr($login, $at + 1)];
+    }
+}

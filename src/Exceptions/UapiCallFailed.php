@@ -6,6 +6,7 @@ namespace Itxshakil\CpanelWhm\Exceptions;
 
 use Itxshakil\CpanelWhm\Data\UapiResult;
 use Itxshakil\CpanelWhm\Data\Value;
+use Itxshakil\CpanelWhm\Support\Redactor;
 use Itxshakil\CpanelWhm\WhmResponse;
 
 /**
@@ -73,6 +74,16 @@ final class UapiCallFailed extends WhmException
         }
 
         return null;
+    }
+
+    /**
+     * cPanel writes these errors for the account's own user, so they are shown.
+     */
+    public function publicMessage(): string
+    {
+        return $this->result->errors !== []
+            ? Redactor::redactString(implode(' ', $this->result->errors))
+            : parent::publicMessage();
     }
 
     public function module(): string

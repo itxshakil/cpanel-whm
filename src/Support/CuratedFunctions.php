@@ -41,6 +41,7 @@ final class CuratedFunctions
         'servicestatus' => 'server()->services()',
         'restartservice' => 'server()->restartService()',
         'getdiskusage' => 'server()->partitions()',
+        'emailtrack_user_stats' => 'usage()->mail()',
         'get_current_users_count' => 'server()->accountLimits()',
         'get_maximum_users' => 'server()->accountLimits()',
         'getpkginfo' => 'packages()->info()',

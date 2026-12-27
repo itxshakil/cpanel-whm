@@ -26,6 +26,11 @@ final class RestoreNotStarted extends WhmException
         return $this->queueId;
     }
 
+    public function publicMessage(): string
+    {
+        return 'The restore is waiting to start. Please do not request it again.';
+    }
+
     public function hint(): string
     {
         return 'Do not queue the restore again. Start the waiting task with Whm::backups()->activateQueue(), or from WHM › Restore a Full Backup/cpmove File.';

@@ -16,6 +16,11 @@ final class InvalidUsername extends WhmException
         parent::__construct("Invalid cPanel username [{$username}]: {$rule}");
     }
 
+    public function publicMessage(): string
+    {
+        return "This username can't be used: {$this->rule}";
+    }
+
     public function username(): string
     {
         return $this->username;

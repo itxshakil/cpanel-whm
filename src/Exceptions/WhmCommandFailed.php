@@ -30,7 +30,7 @@ class WhmCommandFailed extends WhmException
      * differently: accountsummary says "does not exist", suspendacct and
      * modifyacct say "You do not have a user named …".
      */
-    private const string MISSING_ACCOUNT_PATTERN = '/do not have a user named|no such user|\b(?:user|account)\b[^.]*\bdoes not exist/';
+    private const string MISSING_ACCOUNT_PATTERN = '/do not have a user named|no such user|\b(?:user|account)\b[^.]*\bdoes not exist|\buser\b[^.]*\bbecause they do not exist|is not a valid username on this system/';
 
     final public function __construct(
         private readonly string $function,

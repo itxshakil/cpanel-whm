@@ -81,7 +81,7 @@ final class ProvisioningHelpersTest extends TestCase
             ? Whm::uapi(['2026-10-02T00:00:00.000Z', '2026-09-25T00:00:00.000Z', '2026-10-02T00:00:00.000Z'])
             : Whm::uapi(['pid' => '2857'])]);
 
-        self::assertSame(['2026-09-25', '2026-10-02'], Whm::asUser('acme')->backups()->list()->all());
+        self::assertSame(['2026-09-25', '2026-10-02'], Whm::asUser('acme')->backups()->list()->pluck('date')->all());
         self::assertSame('2857', Whm::asUser('acme')->backups()->toHomeDirectory('ops@acme.example', includeHomeDirectory: false));
 
         $fake->assertCalled('uapi_cpanel', static fn (array $p): bool => $p['cpanel.function'] === 'fullbackup_to_homedir'

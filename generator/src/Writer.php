@@ -417,7 +417,7 @@ final class Writer
             '',
             '## Functions without a typed method',
             '',
-            'These take a JSON body or a file upload, which WHM\'s form API cannot carry, so they may not be callable through this package at all. Where a function also accepts its parameters as form fields, call it by name: `Whm::call()` for a WHM function, `Whm::asUser($user)->uapi()` for a UAPI one. A file upload can\'t go through either.',
+            'These take a JSON body or a file upload, so they have no typed method. Call them by name: `Whm::callJson()` with an array, or `Whm::call()` with an `Upload`, for a WHM function; `Whm::asUser($user)->uapiJson()`, or `uapi()` with an `Upload`, for a UAPI one. The UAPI calls sign in to cPanel, because WHM can\'t pass them on; see [UAPI](uapi.md#sessions).',
             '',
             '| Function | Why |',
             '| --- | --- |',

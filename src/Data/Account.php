@@ -16,6 +16,7 @@ final readonly class Account
      *
      * @param  array<array-key, mixed>  $raw  everything WHM returned for the account
      * @param  list<string>  $ipv6
+     * @param  int|null  $uid  the account's Unix user id; a rename keeps it, but WHM can give it to a new account after a removal
      * @param  bool  $locked  suspended so that only root can unsuspend it
      */
     public function __construct(
@@ -47,7 +48,22 @@ final readonly class Account
         public ?string $maxSubdomains = null,
         public ?string $maxAliases = null,
         public ?string $maxFtpAccounts = null,
+        public ?int $uid = null,
     ) {}
+
+    /**
+     * The disk limit in MB, or null when it is unlimited or WHM sent none;
+     * hasUnlimitedDisk() tells those apart.
+     */
+    public function diskLimitMegabytes(): ?int
+    {
+        return $this->diskLimit !== null && preg_match('/^(\d+)M?$/iD', $this->diskLimit, $match) === 1 ? (int) $match[1] : null;
+    }
+
+    public function hasUnlimitedDisk(): bool
+    {
+        return $this->diskLimit !== null && mb_strtolower($this->diskLimit) === 'unlimited';
+    }
 
     /**
      * @param  array<array-key, mixed>  $row
@@ -86,6 +102,7 @@ final readonly class Account
             maxSubdomains: Value::string($row['maxsub'] ?? null),
             maxAliases: Value::string($row['maxparked'] ?? null),
             maxFtpAccounts: Value::string($row['maxftp'] ?? null),
+            uid: Value::int($row['uid'] ?? null),
         );
     }
 

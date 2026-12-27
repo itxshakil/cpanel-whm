@@ -42,6 +42,15 @@ class WhmHttpError extends WhmException
     }
 
     /**
+     * WHM gave no usable cPanel login, or cPanel didn't take it. The login's
+     * address is left out on purpose.
+     */
+    public static function noSession(string $user, int $status = 0): static
+    {
+        return new static("Could not sign in to cPanel as [{$user}]".($status > 0 ? " (HTTP {$status})." : '.'), $status, 'create_user_session');
+    }
+
+    /**
      * The start of the response body, with secrets masked: an error page, a
      * proxy's maintenance page or WHM's JSON error. Null when there was none.
      */

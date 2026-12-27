@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Itxshakil\CpanelWhm\Support;
 
+use Itxshakil\CpanelWhm\Data\Upload;
+
 /**
  * Removes secrets from request parameters and response data before they are
  * logged, printed or put into an event.
@@ -59,6 +61,13 @@ final class Redactor
         foreach ($data as $key => $value) {
             if (is_string($key) && self::isSensitiveKey($key)) {
                 $data[$key] = self::MASK;
+
+                continue;
+            }
+
+            if ($value instanceof Upload) {
+                // A string, so events that carry it can still be queued.
+                $data[$key] = "[FILE {$value->name()}]";
 
                 continue;
             }

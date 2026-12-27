@@ -40,6 +40,41 @@ final class InvalidConfiguration extends WhmException
         return $exception;
     }
 
+    public static function whmPort(string $connection, int $port): self
+    {
+        $exception = new self("cPanel connection [{$connection}] uses port {$port}, which serves WHM.");
+        $exception->hintText = 'Use port 2083 (or 2082 without TLS), or remove \'api\' => \'cpanel\' if the token is a WHM token.';
+
+        return $exception;
+    }
+
+    public static function invalidApi(string $connection): self
+    {
+        $exception = new self("Connection [{$connection}] has an unknown 'api'.");
+        $exception->hintText = "Use 'whm' for a WHM token or 'cpanel' for the token of one cPanel account.";
+
+        return $exception;
+    }
+
+    /**
+     * A WHM function on a connection that only holds one cPanel account's token.
+     */
+    public static function needsWhm(string $connection, string $function): self
+    {
+        $exception = new self("Connection [{$connection}] holds a cPanel account's token, so it can't call the WHM function [{$function}].");
+        $exception->hintText = 'Use a WHM connection for server functions, and Whm::cpanel() for this account.';
+
+        return $exception;
+    }
+
+    public static function notCpanel(string $connection): self
+    {
+        $exception = new self("Connection [{$connection}] is a WHM connection, not one cPanel account.");
+        $exception->hintText = "Set 'api' => 'cpanel' on it, or use Whm::connection('{$connection}')->asUser(\$user).";
+
+        return $exception;
+    }
+
     public static function invalidTimezone(string $connection, string $timezone): self
     {
         $exception = new self("WHM connection [{$connection}] has an unknown timezone [{$timezone}].");
