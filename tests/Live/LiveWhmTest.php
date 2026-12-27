@@ -26,8 +26,9 @@ final class LiveWhmTest extends LiveTestCase
         self::assertNotSame('', Whm::server()->hostname());
         self::assertNotSame([], Whm::server()->privileges());
 
+        self::assertTrue(Whm::accounts()->search('nosuch'.bin2hex(random_bytes(3)), exact: true)->isEmpty());
+        self::assertNull(Whm::packages()->info('nosuch'.bin2hex(random_bytes(3))));
         Whm::accounts()->list();
-        $this->addToAssertionCount(1);
     }
 
     /**
@@ -39,7 +40,7 @@ final class LiveWhmTest extends LiveTestCase
     {
         $results = Whm::batch()
             ->add('version')
-            ->add('listaccts', ['searchtype' => 'user', 'search' => 'no-such-user-'.bin2hex(random_bytes(3)), 'searchmethod' => 'exact'])
+            ->add('listpkgs', ['want' => 'all'])
             ->send();
 
         self::assertTrue($results->successful(), 'The batch should succeed: '.json_encode(array_map(static fn ($f) => $f->getMessage(), $results->failures())));

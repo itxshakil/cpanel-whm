@@ -56,7 +56,7 @@ class Packages extends Module
         try {
             $settings = $this->client->call('getpkginfo', ['pkg' => $name])->get('pkg');
         } catch (WhmCommandFailed $whmCommandFailed) {
-            if (str_contains(mb_strtolower($whmCommandFailed->reason()), 'does not exist')) {
+            if (preg_match('/does not exist|failed to load package.*no such file/i', $whmCommandFailed->reason()) === 1) {
                 return null;
             }
 

@@ -126,6 +126,9 @@ class Server extends Module
     /**
      * The status of every service, or of one ("httpd", "exim", "mysql", ...).
      *
+     * On some servers a service's check writes into the HTTP headers of the answer
+     * for all of them, which can't be read then. Ask for one service at a time there.
+     *
      * @return Collection<int, ServiceStatus>
      *
      * @throws WhmException

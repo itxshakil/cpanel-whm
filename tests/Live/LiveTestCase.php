@@ -33,7 +33,8 @@ abstract class LiveTestCase extends Orchestra
             'user' => self::env('WHM_LIVE_USER') ?? 'root',
             'token' => self::env('WHM_LIVE_TOKEN'),
             'verify_tls' => self::env('WHM_LIVE_VERIFY_TLS') !== '0',
-            'timeout' => 60,
+            'timeout' => 90,
+            'connect_timeout' => 45,
         ]);
     }
 

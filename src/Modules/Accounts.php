@@ -405,7 +405,16 @@ class Accounts extends Module
      */
     private function listWith(array $params): Collection
     {
-        $response = $this->client->call('listaccts', $params);
+        try {
+            $response = $this->client->call('listaccts', $params);
+        } catch (WhmCommandFailed $whmCommandFailed) {
+            // WHM answers a search without matches as a failure.
+            if (str_starts_with(mb_strtolower($whmCommandFailed->reason()), 'no accounts found')) {
+                return new Collection;
+            }
+
+            throw $whmCommandFailed;
+        }
 
         return collect($this->rows($response->get('acct')))->map(Account::fromArray(...))->values();
     }

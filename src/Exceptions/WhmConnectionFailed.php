@@ -24,6 +24,11 @@ final class WhmConnectionFailed extends WhmException
      */
     private const string AFTER_SENDING = '/cURL error (?:18:|28: (?!Connection|Resolving|SSL connection|Failed to connect)|52:|56:)/i';
 
+    /**
+     * Guzzle's words for an answer that isn't valid HTTP.
+     */
+    private const string UNREADABLE = 'error was encountered while creating the response';
+
     private function __construct(string $message, private readonly bool $mayHaveReachedServer, ?TransportFailure $previous = null, private readonly string $port = '2087')
     {
         parent::__construct($message, 0, $previous);
@@ -41,8 +46,10 @@ final class WhmConnectionFailed extends WhmException
         $server = $address === null ? "WHM at {$config->host}:{$config->port}" : "cPanel at {$address}";
 
         return new self(
-            "Could not reach {$server} while calling {$function}: {$sanitised}",
-            ! $signIn && preg_match(self::AFTER_SENDING, $original) === 1,
+            str_contains($original, self::UNREADABLE)
+                ? "The answer from {$server} to {$function} is not valid HTTP and can't be read."
+                : "Could not reach {$server} while calling {$function}: {$sanitised}",
+            ! $signIn && (preg_match(self::AFTER_SENDING, $original) === 1 || str_contains($original, self::UNREADABLE)),
             $previous instanceof Throwable
                 ? new TransportFailure($previous::class, $sanitised, preg_match('/cURL error (\d+)/i', $original, $match) === 1 ? (int) $match[1] : 0)
                 : null,
@@ -88,6 +95,10 @@ final class WhmConnectionFailed extends WhmException
 
     public function hint(): string
     {
+        if (str_contains($this->getMessage(), 'is not valid HTTP')) {
+            return 'The server ran the call, but something on it wrote into the HTTP headers. For servicestatus, ask for one service at a time: Whm::server()->services(\'httpd\').';
+        }
+
         if ($this->mayHaveReachedServer) {
             return 'WHM did not answer in time, but it may have received the call and acted on it. Check whether the change was made before repeating it; for slow functions, raise the timeout.';
         }
