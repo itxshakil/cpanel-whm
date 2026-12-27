@@ -4,9 +4,10 @@
 
 | Version | Supported |
 |---|---|
-| 0.x | yes, the latest minor release only |
+| 1.x | yes, the latest minor release |
+| 0.x | no, please upgrade |
 
-Fixes land in the latest 0.x release. From 1.0, the latest major release gets security fixes, and the previous major gets them for six months after a new major ships.
+The latest major release gets security fixes, and the previous major gets them for six months after a new major ships.
 
 ## Reporting a vulnerability
 

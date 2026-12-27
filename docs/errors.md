@@ -29,8 +29,22 @@ try {
 | `UapiCallFailed` | The cPanel function failed inside a successful `uapi_cpanel` or `cpanel` call, including raw `Whm::call()` | Depends on `errors()`. |
 | `InvalidUsername` | A local username rule failed | No. |
 | `InvalidConfiguration` | Missing host/token, unknown connection, cPanel port | No. |
+| `AccountChangeRefused` (extends `WhmCommandFailed`) | `accounts()->modify()`: WHM reported success, but a warning says it refused a change | No. Other changes in the call may have been made. |
+| `ReadOnlyConnection` | The connection is read-only and the call would change something. Nothing was sent | No. |
 | `StrayWhmCall` | `Whm::fake()` got a call it has no answer for | Test setup. |
 
 ## Warnings on success
 
-WHM sometimes returns success while refusing part of a request, for example "You cannot change backup settings." Check `$response->warnings()` when that matters.
+WHM sometimes returns success while refusing part of a request, for example "You cannot change backup settings." `accounts()->modify()` throws `AccountChangeRefused` for wordings like that one. For other calls, check `$response->warnings()` when it matters.
+
+## What to show a customer
+
+`getMessage()` can name your server, a connection or another account. `publicMessage()` never does:
+
+```php
+catch (WhmException $e) {
+    report($e);
+
+    return back()->withErrors($e->publicMessage());
+}
+```

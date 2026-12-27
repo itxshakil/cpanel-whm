@@ -15,7 +15,7 @@ $result->messages;
 
 Calls are sent as POST, so passwords you pass (for example to `Email::add_pop`) never appear in a URL.
 
-Almost every documented UAPI function (680 of 693) also has a typed method, one accessor per module. The rest take a JSON body or a file upload; see [coverage](coverage.md).
+Almost every documented UAPI function (680 of 693) also has a typed method, one accessor per module. The rest take a JSON body or a file upload; see [sessions](#sessions).
 
 ```php
 Whm::asUser('acme')->api()->email()->listPops(regex: 'info');
@@ -94,3 +94,68 @@ try {
 ## Useful modules
 
 `Email`, `Mysql`, `SSL`, `DomainInfo`, `SubDomain`, `Backup`, `Quota`, `ResourceUsage`, `StatsBar`. Function names and parameters are in the [cPanel UAPI docs](https://api.docs.cpanel.net/cpanel/introduction).
+
+## Files
+
+```php
+$files = Whm::asUser('acme')->files();
+
+$files->list('public_html', hidden: true);            // Collection<FileEntry>
+$files->read('public_html/robots.txt');
+$files->write('public_html/robots.txt', "User-agent: *\n");
+$files->upload('/tmp/site.zip', 'public_html');        // or an Upload::fromContents(...)
+$files->extract('public_html/site.zip', 'public_html');
+$files->trash('public_html/old', 'public_html/site.zip');
+```
+
+Paths are relative to the home directory unless they start with `/`. They are sent as given, so check any part that comes from a visitor. An upload cPanel refuses (a virus, a full disk, a file that exists) throws `UapiCallFailed` with its reason.
+
+## Domains, web apps, cron and FTP
+
+```php
+Whm::asUser('acme')->domains()->addAlias('acme.net');
+Whm::asUser('acme')->domains()->addAddon('shop.example', 'shop', 'shop.example');
+
+$apps = Whm::asUser('acme')->webApps();
+$app = $apps->stageFromGit('shop', 'https://github.com/acme/shop.git');
+$apps->configure($app->name, ['startup_command' => 'npm run start']);
+$apps->deploy($app->name);                             // runs in the background
+$apps->find($app->name)?->status;
+
+$cron = Whm::asUser('acme')->cron();
+$cron->add('0 3 * * *', 'php ~/backup.php');
+$cron->remove($cron->list()->first());
+
+Whm::asUser('acme')->ftp()->create('deploy@acme.example', $password, 'public_html');
+Whm::asUser('acme')->backups()->toScp('backup.example', keyName: 'nightly', directory: '/backups');
+Whm::asUser('acme')->resourceUsage();                  // Collection<ResourceUsage>
+```
+
+Cron jobs use cPanel API 2. cPanel has deprecated it, but UAPI has no cron functions.
+
+## Sessions
+
+WHM can't pass on a file, a JSON body or a few other calls. For those the package signs in to cPanel itself with a one-time login from WHM. `files()->upload()`, `extract()`, `trash()` and `webApps()->deploy()` do it on their own. For your own calls:
+
+```php
+$user = Whm::asUser('acme')->session();                // one login for everything called on it
+$user->uapi('WebApp', 'deploy', ['name' => 'shop']);
+
+Whm::asUser('acme')->uapiJson('Personalization', 'set', ['personalization' => ['theme' => 'dark']]);
+Whm::asUser('acme')->uapi('SSL', 'upload_cert', ['crt' => Upload::fromPath('/tmp/site.crt')]);
+```
+
+The app must reach the server's cPanel port (2083) as well as WHM's. The connection's TLS settings apply to both. The login's address is never logged, dumped or put in an error.
+
+## Without WHM access
+
+A connection with `'api' => 'cpanel'` uses one account's own token:
+
+```php
+// config/cpanel-whm.php
+'acme' => ['api' => 'cpanel', 'host' => 'server.example.com', 'user' => 'acme', 'token' => env('ACME_TOKEN')],
+```
+
+```php
+Whm::cpanel('acme')->files()->upload('/tmp/site.zip');
+```

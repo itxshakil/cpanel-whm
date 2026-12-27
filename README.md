@@ -31,7 +31,7 @@ It's for hosting resellers, agencies and anyone building their own hosting billi
 
 | | |
 | --- | --- |
-| **Hand-written modules, typed results** | accounts, suspensions, packages, quotas, login sessions, server, DNS, domains, disk and bandwidth usage, backups and restores, resellers, SSL, API tokens, transfers (77 WHM functions) |
+| **Hand-written modules, typed results** | accounts, suspensions, packages, quotas, login sessions, server, DNS, domains, disk and bandwidth usage, backups and restores, resellers, SSL, API tokens, transfers (78 WHM functions); mailboxes, databases, domains, files, web apps, cron, FTP and backups of one account |
 | **Generated, typed methods** | 621 of 630 WHM API 1 functions with `Whm::api()`, 680 of 693 UAPI functions with `Whm::asUser($user)->api()` ([coverage](https://github.com/itxshakil/cpanel-whm/blob/main/docs/coverage.md)) |
 | **Anything else** | `Whm::call('function', [...])` and `Whm::asUser($user)->uapi('Module', 'function')` |
 
@@ -56,7 +56,7 @@ Most WHM clients for PHP were written for Laravel 5, log in with a password or t
 ## Requirements
 
 - PHP 8.3 or newer
-- Laravel 12.69+ or 13.30+
+- Laravel 12.69+ or 13.30+, or [plain PHP](#without-laravel)
 - cPanel & WHM with an API token (WHM › Development › Manage API Tokens)
 
 The typed API is generated from cPanel & WHM 11.138's API specification, and that is the version the package is developed against. `whm:doctor` warns below 11.110 (`doctor.minimum_version`), the oldest version we expect to work. Older servers may answer for most functions, but they aren't tested. A function your server doesn't have yet fails with WHM's own error, and `php artisan whm:functions --server --missing` lists the differences.
@@ -159,7 +159,7 @@ $mailboxes->warnings;
 Whm::asUser('acme')->uapi('Email', 'add_pop', ['email' => 'info', 'password' => $password]);
 ```
 
-Mailboxes and MySQL have typed helpers:
+Mailboxes, databases, domains, files, web apps, cron jobs, FTP and backups have typed helpers:
 
 ```php
 $mailbox = Whm::asUser('acme')->email()->create('info@acme.example', quotaMegabytes: 1024);
@@ -169,7 +169,36 @@ Whm::asUser('acme')->mysql()->createDatabase('acme_shop');
 Whm::asUser('acme')->mysql()->grant('acme_app', 'acme_shop');
 
 Whm::asUser('acme')->email()->list(page: 2, perPage: 50);   // UAPI pagination; also mysql()->databases() and users()
+
+$files = Whm::asUser('acme')->files();
+$files->upload('/tmp/site.zip', 'public_html');             // signs in to cPanel: WHM can't pass a file on
+$files->extract('public_html/site.zip', 'public_html');
+
+Whm::asUser('acme')->cron()->add('0 3 * * *', 'php ~/backup.php');
 ```
+
+### With a cPanel token, without WHM
+
+Give a connection `'api' => 'cpanel'`, the account's name and its own API token (cPanel › Manage API Tokens), and use the same helpers:
+
+```php
+Whm::cpanel('acme')->email()->list();
+```
+
+### Read-only connections
+
+`WHM_READ_ONLY=true` refuses every call that would change something, before it is sent. Use it for a staging app that points at the real server.
+
+### Without Laravel
+
+```php
+use Itxshakil\CpanelWhm\WhmClient;
+
+$whm = WhmClient::connect(['host' => 'server.example.com', 'token' => $token]);
+$whm->accounts()->list();
+```
+
+Artisan commands, `Whm::fake()` and the facade need Laravel. Everything else works the same.
 
 ### DNS, domains, usage, backups, resellers, SSL, tokens
 
