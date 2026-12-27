@@ -207,12 +207,12 @@ class UserFiles extends UserModule
         $errors = [];
 
         foreach (array_chunk($paths, 50) as $chunk) {
-            $answer = self::rows($this->session()->api2('Fileman', 'fileop', array_filter([
+            $answer = self::rows($this->session()->api2('Fileman', 'fileop', [
                 'op' => $operation,
                 'sourcefiles' => implode(',', array_map($this->absolute(...), $chunk)),
                 'destfiles' => $target === null ? null : $this->absolute($target),
                 'doubledecode' => 0,
-            ], static fn (int|string|null $value): bool => $value !== null), $timeout)->data);
+            ], $timeout)->data);
 
             foreach ($answer as $row) {
                 if (! Value::bool($row['result'] ?? false)) {
@@ -236,7 +236,7 @@ class UserFiles extends UserModule
 
     /**
      * The paths, once none of them can reach the home directory itself or
-     * anything outside it. Checked before the first request, for all of them.
+     * anything outside it. Checked before anything is removed, for all of them.
      *
      * @return non-empty-list<string>
      *
@@ -252,9 +252,7 @@ class UserFiles extends UserModule
             if (in_array('..', array_map(trim(...), explode('/', $path)), true) || str_starts_with(trim($path), '~')) {
                 throw new InvalidArgumentException("The path [{$path}] is not removed: write it without \"..\" or \"~\".");
             }
-        }
 
-        foreach ($paths as $path) {
             // Slashes and dots are folded, so "/home/acme/./" is still the home directory.
             $folded = '/'.implode('/', array_filter(explode('/', $path), static fn (string $part): bool => ! in_array($part, ['', '.'], true)));
 
@@ -281,11 +279,18 @@ class UserFiles extends UserModule
 
     private function home(): string
     {
-        return $this->home ??= rtrim(
-            Value::string($this->user->uapi('Variables', 'get_user_information', ['name' => 'home'])->get('home'))
-                ?? throw new UapiCallFailed('Variables', 'get_user_information', new UapiResult(false, null, ["cPanel did not return the account's home directory."])),
-            '/',
-        );
+        if ($this->home === null) {
+            $home = rtrim((string) Value::string($this->user->uapi('Variables', 'get_user_information', ['name' => 'home'])->get('home')), '/');
+
+            // Never "" or "/": every full path would count as inside it.
+            if (! str_starts_with($home, '/')) {
+                throw new UapiCallFailed('Variables', 'get_user_information', new UapiResult(false, null, ["cPanel did not return the account's home directory."]));
+            }
+
+            $this->home = $home;
+        }
+
+        return $this->home;
     }
 
     private function session(): CpanelUser

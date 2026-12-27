@@ -103,7 +103,7 @@ class WhmManager
      */
     public function build(#[SensitiveParameter] array $config, string $name = 'runtime'): WhmClientContract
     {
-        $config += ['read_only' => $this->config()->get('cpanel-whm.read_only', false)];
+        $config += $this->sharedSettings();
 
         try {
             $connection = ConnectionConfig::fromArray($name, $config);
@@ -132,15 +132,14 @@ class WhmManager
             $connections = $this->config()->get('cpanel-whm.connections');
 
             if ($this->fake instanceof WhmFake && (! is_array($connections) || $connections === [])) {
-                return ConnectionConfig::fake($name, ['read_only' => $this->config()->get('cpanel-whm.read_only', false)]);
+                return ConnectionConfig::fake($name, $this->sharedSettings());
             }
 
             throw InvalidConfiguration::unknownConnection($name);
         }
 
         /** @var array<string, mixed> $config */
-        // The switch for every connection that doesn't set its own.
-        $config += ['read_only' => $this->config()->get('cpanel-whm.read_only', false)];
+        $config += $this->sharedSettings();
 
         try {
             return ConnectionConfig::fromArray($name, $config);
@@ -231,6 +230,16 @@ class WhmManager
         }
 
         unset($this->clients[$name]);
+    }
+
+    /**
+     * What a connection gets when it doesn't set its own.
+     *
+     * @return array<string, mixed>
+     */
+    private function sharedSettings(): array
+    {
+        return ['read_only' => $this->config()->get('cpanel-whm.read_only', false)];
     }
 
     private function cacheSetting(string $key): ?string
