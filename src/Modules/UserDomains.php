@@ -54,13 +54,13 @@ class UserDomains extends UserModule
     }
 
     /**
-     * Remove an alias. Its mailboxes go with it.
+     * Delete an alias. Its mailboxes go with it.
      *
      * @throws InvalidArgumentException when the account has no such alias; an addon domain would be left half removed
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function removeAlias(string $domain): UapiResult
+    public function deleteAlias(string $domain): UapiResult
     {
         return $this->user->api()->park()->unpark(domain: $this->named($this->aliases(), $domain, 'alias')->domain);
     }
@@ -78,13 +78,13 @@ class UserDomains extends UserModule
     }
 
     /**
-     * Remove an addon domain and its subdomain. Its files stay, but its mailboxes go with it.
+     * Delete an addon domain and its subdomain. Its files stay, but its mailboxes go with it.
      *
      * @throws InvalidArgumentException when the account has no such addon domain
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function removeAddon(string $domain): UapiResult
+    public function deleteAddon(string $domain): UapiResult
     {
         $addon = $this->named($this->addons(), $domain, 'addon domain');
 

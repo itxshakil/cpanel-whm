@@ -42,6 +42,16 @@ final readonly class WhmResponse
         return new self(Redactor::redact($this->data), Redactor::redact($this->metadata), $this->status);
     }
 
+    /**
+     * redacted(), with a file's text masked too.
+     *
+     * @internal
+     */
+    public function redactedFile(): self
+    {
+        return new self(Redactor::redactFile($this->data), Redactor::redact($this->metadata), $this->status);
+    }
+
     public function successful(): bool
     {
         $result = $this->metadata['result'] ?? 0;

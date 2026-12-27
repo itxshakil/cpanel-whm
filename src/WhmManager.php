@@ -103,7 +103,8 @@ class WhmManager
      */
     public function build(#[SensitiveParameter] array $config, string $name = 'runtime'): WhmClientContract
     {
-        $config += $this->sharedSettings();
+        // Null is "not set", as env() gives for a missing variable.
+        $config['read_only'] ??= $this->sharedSettings()['read_only'];
 
         try {
             $connection = ConnectionConfig::fromArray($name, $config);
@@ -139,7 +140,8 @@ class WhmManager
         }
 
         /** @var array<string, mixed> $config */
-        $config += $this->sharedSettings();
+        // Null is "not set", as env() gives for a missing variable.
+        $config['read_only'] ??= $this->sharedSettings()['read_only'];
 
         try {
             return ConnectionConfig::fromArray($name, $config);

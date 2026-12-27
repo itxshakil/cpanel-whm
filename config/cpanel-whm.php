@@ -27,6 +27,9 @@ return [
     | (2082/2083) and Webmail ports (2095/2096) are rejected: WHM API 1 does
     | not answer there.
     |
+    | For one cPanel account's own token instead, add 'api' => 'cpanel' and the
+    | account's name as 'user', and use Whm::cpanel('name').
+    |
     */
 
     'connections' => [

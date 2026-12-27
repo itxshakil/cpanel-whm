@@ -40,7 +40,7 @@ WHM sometimes returns success while refusing part of a request, for example "You
 
 ## What to show a customer
 
-`getMessage()` can name your server, a connection or another account. `publicMessage()` never does:
+`getMessage()` can name your server, a connection or another account. `publicMessage()` doesn't. For a failed UAPI call it is cPanel's own error, which cPanel writes for the account's user:
 
 ```php
 catch (WhmException $e) {

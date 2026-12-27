@@ -88,7 +88,14 @@ class UserFiles extends UserModule
         [$directory, $file] = self::split($path);
 
         // fallback: 0 makes a charset problem an error instead of saving changed text.
-        return $this->user->api()->fileman()->saveFileContent(file: $file, content: $contents, dir: $directory, fallback: false, fromCharset: 'UTF-8', toCharset: 'UTF-8');
+        return $this->user->uapi('Fileman', 'save_file_content', [
+            'dir' => $directory,
+            'file' => $file,
+            'content' => $contents,
+            'fallback' => false,
+            'from_charset' => 'UTF-8',
+            'to_charset' => 'UTF-8',
+        ]);
     }
 
     /**
@@ -134,9 +141,9 @@ class UserFiles extends UserModule
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function extract(string $archive, string $directory = '', ?int $timeout = null): void
+    public function extract(string $archive, string $directory = '', ?int $timeout = null): UapiResult
     {
-        $this->operate('extract', [$archive], $directory, $timeout ?? self::UPLOAD_TIMEOUT);
+        return $this->operate('extract', [$archive], $directory, $timeout ?? self::UPLOAD_TIMEOUT);
     }
 
     /**
@@ -144,22 +151,24 @@ class UserFiles extends UserModule
      * get them back. cPanel can report success for a path that wasn't there, so
      * list the folder when you need to be sure.
      *
+     * @param  string|list<string>  $paths
+     *
      * @throws InvalidArgumentException when a path isn't inside the home directory, or holds ".." or a comma
      * @throws UapiCallFailed when any of them could not be moved; the others were
      * @throws WhmException
      */
-    public function trash(string ...$paths): void
+    public function trash(string|array $paths, ?int $timeout = null): UapiResult
     {
-        if ($paths === []) {
-            return;
-        }
+        $paths = is_string($paths) ? [$paths] : $paths;
 
-        $this->operate('trash', $this->removable(...$paths));
+        $this->assertRemovable($paths);
+
+        return $this->operate('trash', $paths, timeout: $timeout);
     }
 
     /**
-     * Delete a file, or a folder with everything in it, for good. Use trash() to
-     * keep a way back.
+     * Delete a file, or a folder with everything in it, for good (cPanel & WHM 136
+     * and newer). Use trash() to keep a way back.
      *
      * @throws InvalidArgumentException when the path isn't inside the home directory, or holds ".."
      * @throws UapiCallFailed
@@ -167,7 +176,9 @@ class UserFiles extends UserModule
      */
     public function delete(string $path): UapiResult
     {
-        return $this->user->api()->fileman()->deleteFile(path: $this->removable($path)[0]);
+        $this->assertRemovable([$path]);
+
+        return $this->user->api()->fileman()->deleteFile(path: $path);
     }
 
     /**
@@ -192,7 +203,7 @@ class UserFiles extends UserModule
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    private function operate(string $operation, array $paths, ?string $target = null, ?int $timeout = null): void
+    private function operate(string $operation, array $paths, ?string $target = null, ?int $timeout = null): UapiResult
     {
         foreach ($paths as $path) {
             self::split($path);
@@ -232,24 +243,29 @@ class UserFiles extends UserModule
         if ($errors !== []) {
             throw new UapiCallFailed('Fileman', 'fileop', new UapiResult(false, $rows, $errors));
         }
+
+        return new UapiResult(true, $rows);
     }
 
     /**
-     * The paths, once none of them can reach the home directory itself or
-     * anything outside it. Checked before anything is removed, for all of them.
+     * None of the paths may reach the home directory itself or anything outside
+     * it. Checked before anything is removed, for all of them.
      *
-     * @return non-empty-list<string>
+     * @param  list<string>  $paths
      *
      * @throws InvalidArgumentException
      */
-    private function removable(string $first, string ...$others): array
+    private function assertRemovable(array $paths): void
     {
-        $paths = [$first, ...array_values($others)];
-
         foreach ($paths as $path) {
             self::split($path);
 
-            if (in_array('..', array_map(trim(...), explode('/', $path)), true) || str_starts_with(trim($path), '~')) {
+            // A leading space would hide that the path is a full one.
+            if (preg_match('/^\s|[\x00-\x1f\x7f]/', $path) === 1) {
+                throw new InvalidArgumentException('A path that starts with a space, or holds a control character, is not removed.');
+            }
+
+            if (in_array('..', array_map(trim(...), explode('/', $path)), true) || str_starts_with($path, '~')) {
                 throw new InvalidArgumentException("The path [{$path}] is not removed: write it without \"..\" or \"~\".");
             }
 
@@ -260,8 +276,6 @@ class UserFiles extends UserModule
                 throw new InvalidArgumentException("The path [{$path}] is not removed: it isn't inside the account's home directory.");
             }
         }
-
-        return $paths;
     }
 
     /**

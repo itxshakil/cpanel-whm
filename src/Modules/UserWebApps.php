@@ -13,7 +13,8 @@ use Itxshakil\CpanelWhm\Exceptions\WhmException;
 use SensitiveParameter;
 
 /**
- * cPanel's Web Apps: stage a source, configure it, deploy it.
+ * cPanel's Web Apps (cPanel & WHM 138 and newer): stage a source, configure it,
+ * deploy it.
  *
  *     $apps = Whm::asUser('acme')->webApps();
  *     $app = $apps->stageFromGit('shop', 'https://github.com/acme/shop.git');
@@ -67,9 +68,15 @@ class UserWebApps extends UserModule
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function stageFromGit(string $name, string $repository, ?string $branch = null, ?string $parentDomain = null, ?string $sshKeyName = null): WebApp
-    {
-        return $this->stage(['name' => $name, 'source_type' => 'git', 'source' => $repository, 'branch' => $branch, 'parent' => $parentDomain, 'ssh_key_name' => $sshKeyName]);
+    public function stageFromGit(
+        string $name,
+        #[SensitiveParameter] string $repository,
+        ?string $branch = null,
+        ?string $parentDomain = null,
+        ?string $sshKeyName = null,
+        #[SensitiveParameter] ?string $sshKeyPassphrase = null,
+    ): WebApp {
+        return $this->stage(['name' => $name, 'source_type' => 'git', 'source' => $repository, 'branch' => $branch, 'parent' => $parentDomain, 'ssh_key_name' => $sshKeyName, 'sshkeypass' => $sshKeyPassphrase]);
     }
 
     /**
@@ -107,9 +114,9 @@ class UserWebApps extends UserModule
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function redeploy(string $name): UapiResult
+    public function redeploy(string $name, #[SensitiveParameter] ?string $sshKeyPassphrase = null): UapiResult
     {
-        return $this->user->session()->uapi('WebApp', 'redeploy', ['name' => $name]);
+        return $this->user->session()->uapi('WebApp', 'redeploy', ['name' => $name, 'sshkeypass' => $sshKeyPassphrase]);
     }
 
     /**
@@ -170,7 +177,7 @@ class UserWebApps extends UserModule
     /**
      * @param  array<string, mixed>  $params
      */
-    private function stage(array $params): WebApp
+    private function stage(#[SensitiveParameter] array $params): WebApp
     {
         $result = $this->user->uapi('WebApp', 'stage', $params, self::STAGE_TIMEOUT);
 

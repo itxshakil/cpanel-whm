@@ -588,7 +588,7 @@ final class Authentication extends WhmGroup
     public function listsshkeys(
         ?string $files = null,
         bool|int|null $private = null,
-        bool|int|null $privateTexts = null,
+        #[SensitiveParameter] bool|int|null $privateTexts = null,
         bool|int|null $public = null,
         bool|int|null $publicTexts = null,
         bool|int|null $syncAuthorized = null,

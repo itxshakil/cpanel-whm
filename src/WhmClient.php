@@ -50,7 +50,6 @@ use Itxshakil\CpanelWhm\Support\Changes;
 use Itxshakil\CpanelWhm\Support\ConnectionConfig;
 use Itxshakil\CpanelWhm\Support\FunctionCatalog;
 use Itxshakil\CpanelWhm\Support\Params;
-use Itxshakil\CpanelWhm\Support\Redactor;
 use Itxshakil\CpanelWhm\Support\UsernameRules;
 use Itxshakil\CpanelWhm\Transport\HttpTransport;
 use Itxshakil\CpanelWhm\Transport\TransportResponse;
@@ -171,11 +170,8 @@ final class WhmClient implements WhmClientContract
         }
 
         $user = UsernameRules::normalise($user);
-        // WHM answers with the server's own hostname, which may not resolve or match
-        // the certificate from here. The host that reached WHM reaches cPanel too.
-        $host = str_contains($this->config->host, '[') ? null : $this->config->host;
 
-        return $this->with(transport: $this->transport->signedInAs($user, fn (): LoginSession => $this->withoutCache()->sessions()->create($user, preferredDomain: $host)));
+        return $this->with(transport: $this->transport->signedInAs($user, fn (): LoginSession => $this->withoutCache()->sessions()->create($user)));
     }
 
     /**
@@ -237,7 +233,7 @@ final class WhmClient implements WhmClientContract
 
         // A batch fires one per successful command instead; see WhmBatch::send().
         if ($function !== 'batch' && Changes::made($function, $params)) {
-            $this->events?->dispatch(new WhmFunctionSucceeded($this->config->name, $function, Redactor::redact($params), $response->redacted()));
+            $this->events?->dispatch(new WhmFunctionSucceeded($this->config->name, $function, (new WhmRequest($this->config->name, $function, $params))->redactedParams(), $response->redacted()));
         }
 
         return $response;
@@ -496,7 +492,7 @@ final class WhmClient implements WhmClientContract
         $raw = $this->transport->send($this->config, $request);
         $response = $this->interpret($request, $raw);
 
-        $this->events?->dispatch(new WhmResponseReceived($request->redacted(), $response->redacted(), $raw->durationMs));
+        $this->events?->dispatch(new WhmResponseReceived($request->redacted(), $request->carriesFile() ? $response->redactedFile() : $response->redacted(), $raw->durationMs));
 
         return $response;
     }

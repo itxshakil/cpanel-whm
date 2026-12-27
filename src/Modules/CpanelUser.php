@@ -204,13 +204,13 @@ class CpanelUser extends Module
      *
      * @param  array<string, mixed>  $params
      *
-     * @throws InvalidArgumentException when $params tries to set a cpanel_jsonapi_* parameter
+     * @throws InvalidArgumentException when $params tries to set a cpanel_* parameter
      * @throws UapiCallFailed when the function reports failure
      * @throws WhmException
      */
     public function api2(string $module, string $function, #[SensitiveParameter] array $params = [], ?int $timeout = null): UapiResult
     {
-        self::refuseReserved($params, 'cpanel_jsonapi_', 'api2()');
+        self::refuseReserved($params, 'cpanel_', 'api2()');
 
         $response = $this->client->call('cpanel', [
             'cpanel_jsonapi_user' => $this->user,

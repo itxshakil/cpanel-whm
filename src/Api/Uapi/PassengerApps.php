@@ -10,6 +10,7 @@ use Itxshakil\CpanelWhm\Api\UapiModule;
 use Itxshakil\CpanelWhm\Data\UapiResult;
 use Itxshakil\CpanelWhm\Exceptions\UapiCallFailed;
 use Itxshakil\CpanelWhm\Exceptions\WhmException;
+use SensitiveParameter;
 
 /**
  * UAPI PassengerApps module (7 functions), run as one cPanel account through WHM.
@@ -72,7 +73,7 @@ final class PassengerApps extends UapiModule
         ?string $domain = null,
         bool|int|null $enabled = null,
         ?array $envvarName = null,
-        ?array $envvarValue = null,
+        #[SensitiveParameter] ?array $envvarValue = null,
         ?string $newName = null,
         ?string $path = null,
         array $extra = [],
@@ -190,7 +191,7 @@ final class PassengerApps extends UapiModule
         ?string $deploymentMode = null,
         bool|int|null $enabled = null,
         ?array $envvarName = null,
-        ?array $envvarValue = null,
+        #[SensitiveParameter] ?array $envvarValue = null,
         array $extra = [],
     ): UapiResult {
         return $this->invoke('register_application', [

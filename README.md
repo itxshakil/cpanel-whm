@@ -372,14 +372,14 @@ With spatie/laravel-health, add `WhmCheck::new()->failWhenTokenExpiresWithin(7)`
 
 ## Stability and versioning
 
-The package follows [semantic versioning](https://semver.org/). Before 1.0, a minor release may still break the public API, and the [changelog](https://github.com/itxshakil/cpanel-whm/blob/main/CHANGELOG.md) says so when it does. From 1.0, only a major release will.
+The package follows [semantic versioning](https://semver.org/). Only a major release breaks the public API. Coming from 0.5? See [UPGRADING.md](https://github.com/itxshakil/cpanel-whm/blob/main/UPGRADING.md).
 
 **Public API**, covered by that promise:
 
 - the `Whm` facade and `WhmManager`, `WhmClient`, `WhmResponse`, `WhmRequest`, `WhmBatch`, `BatchResults`;
 - the modules (`Whm::accounts()`, `Whm::dns()`, ... and `Whm::asUser()`), `Data\*`, `Enums\*`, `Events\*` and `Exceptions\*`, including the exception hierarchy;
 - `Testing\WhmFake` and the `Whm::fake()` helpers;
-- `Support\ConnectionConfig` and `Support\Filter`;
+- `Support\ConnectionConfig`, `Support\Filter` and `Queue\FailWhenMisconfigured`;
 - config keys, environment variables, and Artisan command names and options.
 
 **Contracts.** Type-hint `Contracts\WhmClient` and `Contracts\Transport` freely. Implementing them yourself (a decorator, a hand-written double) isn't covered: a minor release may add methods to them. Use `Whm::fake()` for tests.

@@ -6,10 +6,12 @@ namespace Itxshakil\CpanelWhm\Modules;
 
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
+use Itxshakil\CpanelWhm\Data\CreatedFtpAccount;
 use Itxshakil\CpanelWhm\Data\FtpAccount;
 use Itxshakil\CpanelWhm\Data\UapiResult;
 use Itxshakil\CpanelWhm\Exceptions\UapiCallFailed;
 use Itxshakil\CpanelWhm\Exceptions\WhmException;
+use Itxshakil\CpanelWhm\Support\Passwords;
 use SensitiveParameter;
 
 /**
@@ -31,17 +33,24 @@ class UserFtp extends UserModule
     }
 
     /**
+     * Without a password a strong one is generated; CreatedFtpAccount::$password
+     * holds the one it was created with.
+     *
      * @param  string  $directory  the only folder the login can see, relative to the home directory
      * @param  int|null  $quotaMegabytes  null for no limit
      *
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function create(string $login, #[SensitiveParameter] string $password, string $directory, ?int $quotaMegabytes = null): UapiResult
+    public function create(string $login, string $directory, #[SensitiveParameter] ?string $password = null, ?int $quotaMegabytes = null): CreatedFtpAccount
     {
         [$user, $domain] = self::split($login);
 
-        return $this->user->api()->ftp()->addFtp(user: $user, disallowdot: false, domain: $domain, homedir: $directory, pass: $password, quota: $quotaMegabytes ?? 0);
+        $password ??= Passwords::generate();
+
+        $result = $this->user->api()->ftp()->addFtp(user: $user, disallowdot: false, domain: $domain, homedir: $directory, pass: $password, quota: $quotaMegabytes ?? 0);
+
+        return new CreatedFtpAccount("{$user}@{$domain}", $password, $result);
     }
 
     /**

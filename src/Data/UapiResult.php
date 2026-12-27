@@ -50,9 +50,9 @@ final readonly class UapiResult
                 is_string($this->data) => Redactor::redactString($this->data),
                 default => $this->data,
             },
-            $this->errors,
-            $this->warnings,
-            $this->messages,
+            array_map(Redactor::redactString(...), $this->errors),
+            array_map(Redactor::redactString(...), $this->warnings),
+            array_map(Redactor::redactString(...), $this->messages),
             Redactor::redact($this->metadata),
         );
     }

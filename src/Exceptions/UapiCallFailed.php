@@ -22,7 +22,8 @@ final class UapiCallFailed extends WhmException
     ) {
         $errors = $result->errors !== [] ? implode(' ', $result->errors) : 'no error message';
 
-        parent::__construct("UAPI {$module}::{$function} failed: {$errors}");
+        // cPanel can repeat what it was given, such as a repository address with a token.
+        parent::__construct("UAPI {$module}::{$function} failed: ".Redactor::redactString($errors));
     }
 
     /**

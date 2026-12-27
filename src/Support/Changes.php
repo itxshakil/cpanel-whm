@@ -48,6 +48,8 @@ final class Changes
         $commands = 0;
 
         foreach ($params as $key => $value) {
+            $key = (string) $key;
+
             if (in_array($key, ['abort_on_error', 'api.version'], true)) {
                 continue;
             }

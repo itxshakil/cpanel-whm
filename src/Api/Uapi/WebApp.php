@@ -10,6 +10,7 @@ use Itxshakil\CpanelWhm\Api\UapiModule;
 use Itxshakil\CpanelWhm\Data\UapiResult;
 use Itxshakil\CpanelWhm\Exceptions\UapiCallFailed;
 use Itxshakil\CpanelWhm\Exceptions\WhmException;
+use SensitiveParameter;
 
 /**
  * UAPI WebApp module (13 functions), run as one cPanel account through WHM.
@@ -49,8 +50,8 @@ final class WebApp extends UapiModule
         ?string $buildCommand = null,
         ?string $deployname = null,
         ?string $domain = null,
-        array|string|null $env = null,
-        ?string $envText = null,
+        #[SensitiveParameter] array|string|null $env = null,
+        #[SensitiveParameter] ?string $envText = null,
         ?string $mode = null,
         ?string $outputDir = null,
         ?string $runtimeTag = null,

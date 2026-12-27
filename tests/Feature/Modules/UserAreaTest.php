@@ -86,7 +86,7 @@ final class UserAreaTest extends TestCase
         ]);
 
         Whm::asUser('acme')->files()->extract('site.zip', 'public_html');
-        Whm::asUser('acme')->files()->trash('public_html/old', '/home2/acme/tmp/x');
+        Whm::asUser('acme')->files()->trash(['public_html/old', '/home2/acme/tmp/x']);
 
         $fake->assertCalled('cpanel', static fn (array $p): bool => $p['op'] === 'extract' && $p['sourcefiles'] === '/home2/acme/site.zip' && $p['destfiles'] === '/home2/acme/public_html');
         $fake->assertCalled('cpanel', static fn (array $p): bool => $p['op'] === 'trash' && $p['sourcefiles'] === '/home2/acme/public_html/old,/home2/acme/tmp/x' && ! isset($p['destfiles']));
@@ -100,7 +100,7 @@ final class UserAreaTest extends TestCase
         $this->expectException(UapiCallFailed::class);
         $this->expectExceptionMessageMatches('/No such file/');
 
-        Whm::asUser('acme')->files()->trash('/home/acme/a', '/home/acme/b');
+        Whm::asUser('acme')->files()->trash(['/home/acme/a', '/home/acme/b']);
     }
 
     #[Test]
@@ -144,11 +144,11 @@ final class UserAreaTest extends TestCase
         $domains = Whm::asUser('acme')->domains();
 
         self::assertFalse($domains->aliases()->firstOrFail()->isAddon());
-        $domains->removeAddon('ADDON.example');
+        $domains->deleteAddon('ADDON.example');
         $fake->assertUapiCalled('acme', 'AddonDomain', 'deladdondomain', static fn (array $p): bool => $p['subdomain'] === 'addon_acme.example');
 
         $this->expectException(InvalidArgumentException::class);
-        $domains->removeAddon('other.example');
+        $domains->deleteAddon('other.example');
     }
 
     #[Test]
@@ -165,9 +165,9 @@ final class UserAreaTest extends TestCase
         self::assertInstanceOf(CronJob::class, $job);
         self::assertSame('0 3 * * *', $job->schedule());
 
-        self::assertTrue($cron->remove($job));
+        self::assertTrue($cron->delete($job));
         $fake->assertCalled('cpanel', static fn (array $p): bool => $p['cpanel_jsonapi_func'] === 'remove_line' && $p['line'] === 1);
-        self::assertFalse($cron->remove($job));
+        self::assertFalse($cron->delete($job));
     }
 
     #[Test]
@@ -204,8 +204,8 @@ final class UserAreaTest extends TestCase
         ]);
         $ftp = Whm::asUser('acme')->ftp();
 
-        self::assertNull($ftp->list()->firstOrFail()->quotaMegabytes);
-        $ftp->create('deploy@acme.example', 's3cret-Pass', 'public_html');
+        self::assertNull($ftp->list()->firstOrFail()->quotaBytes);
+        $ftp->create('deploy@acme.example', 'public_html', 's3cret-Pass');
         $ftp->delete('deploy@acme.example');
 
         $fake->assertUapiCalled('acme', 'Ftp', 'add_ftp', static fn (array $p): bool => $p['user'] === 'deploy' && $p['domain'] === 'acme.example' && $p['quota'] === 0);
@@ -320,7 +320,7 @@ final class UserAreaTest extends TestCase
         $paths = array_map(static fn (int $i): string => "old/{$i}", range(1, 60));
 
         try {
-            Whm::asUser('acme')->files()->trash(...$paths);
+            Whm::asUser('acme')->files()->trash($paths);
             self::fail('Expected UapiCallFailed');
         } catch (UapiCallFailed $exception) {
             // One failed, and 49 of the first 50 were never mentioned.
@@ -336,7 +336,7 @@ final class UserAreaTest extends TestCase
         $fake = Whm::fake()->allowStrayCalls();
 
         try {
-            Whm::asUser('acme')->files()->trash(...[...array_fill(0, 55, 'old/a'), 'old/a,b']);
+            Whm::asUser('acme')->files()->trash([...array_fill(0, 55, 'old/a'), 'old/a,b']);
             self::fail('Expected InvalidArgumentException');
         } catch (InvalidArgumentException) {
             $fake->assertNothingSent();
@@ -381,11 +381,11 @@ final class UserAreaTest extends TestCase
     {
         $fake = Whm::fake(['uapi:Park::listparkeddomains' => Whm::uapi([['domain' => 'alias.example']]), 'uapi:Park::unpark' => Whm::uapi()]);
 
-        Whm::asUser('acme')->domains()->removeAlias('Alias.example');
+        Whm::asUser('acme')->domains()->deleteAlias('Alias.example');
         $fake->assertCalledTimes('uapi:Park::unpark', 1);
 
         $this->expectException(InvalidArgumentException::class);
-        Whm::asUser('acme')->domains()->removeAlias('addon.example');
+        Whm::asUser('acme')->domains()->deleteAlias('addon.example');
     }
 
     #[Test]
@@ -397,7 +397,7 @@ final class UserAreaTest extends TestCase
         }]);
         $cron = Whm::asUser('acme')->cron();
 
-        self::assertTrue($cron->remove($cron->add('0 3 * * *', 'run')));
+        self::assertTrue($cron->delete($cron->add('0 3 * * *', 'run')));
         $fake->assertCalled('cpanel', static fn (array $p): bool => ($p['line'] ?? null) === 4);
     }
 }

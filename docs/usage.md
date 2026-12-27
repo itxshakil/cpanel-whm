@@ -405,3 +405,22 @@ Health::checks([
 ```
 
 The check calls `version` once, without retries, so the response time is one request's. On failure the short summary names the cause (`Token rejected`, `Missing privilege`, `Unreachable`, `HTTP 502`, `Not configured` or `WHM error`) and the message carries the exception's hint.
+
+## Outgoing mail per account
+
+```php
+Whm::usage()->mail(now()->subDay());   // Collection<MailStats>, most failures first: user, sent, failed, reachedHourlyLimit, ...
+```
+
+## Queued jobs
+
+Wrong settings don't fix themselves on a retry. This middleware fails the job at once instead:
+
+```php
+use Itxshakil\CpanelWhm\Queue\FailWhenMisconfigured;
+
+public function middleware(): array
+{
+    return [new FailWhenMisconfigured];
+}
+```

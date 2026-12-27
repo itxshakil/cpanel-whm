@@ -37,10 +37,16 @@ final class Redactor
         'auth_code',
         'private_key',
         'key',
-        // A file's contents (Fileman) and a web app's variables (WebApp).
-        'content',
+        // A web app's variables and SSH passphrase (WebApp, PassengerApps).
         'env',
         'env_text',
+        'envvars',
+        'envvar_value',
+        'sshkeypass',
+        // Private keys as cPanel's DKIM and SSL functions return them.
+        'pem',
+        'privateexponent',
+        'private_texts',
     ];
 
     /**
@@ -91,6 +97,28 @@ final class Redactor
     }
 
     /**
+     * The same, for a uapi_cpanel call to Fileman: a file's text is under "content",
+     * a name other functions use for things worth seeing.
+     *
+     * @template TKey of array-key
+     *
+     * @param  array<TKey, mixed>  $data
+     * @return array<TKey, mixed>
+     */
+    public static function redactFile(array $data): array
+    {
+        foreach ($data as $key => $value) {
+            if ($key === 'content') {
+                $data[$key] = self::MASK;
+            } elseif (is_array($value)) {
+                $data[$key] = self::redactFile($value);
+            }
+        }
+
+        return self::redact($data);
+    }
+
+    /**
      * Masks cPanel security tokens (cpsess1234567890), login session ids
      * (session=user:hash), "PassWord: ..." lines in command output and secret
      * parameters inside URLs and query strings.
@@ -104,8 +132,9 @@ final class Redactor
         // "| PassWord: s3cret".
         $value = (string) preg_replace('/(\bpass(?:word|wd)?[ \t]*:[ \t]*)(?!\[REDACTED\])\S+/i', '$1'.self::MASK, $value);
 
-        // https://user:token@host, as in a private Git repository's address.
-        $value = (string) preg_replace('#(://)[^/\s:@]*:[^/\s@]+@#', '$1'.self::MASK.'@', $value);
+        // https://user:token@host, as in a private Git repository's address. Up to the
+        // last "@", since a password can hold "/" and "@".
+        $value = (string) preg_replace('#(https?://)[^\s\'"<>]*@#i', '$1'.self::MASK.'@', $value);
 
         // Query strings inside a value, such as a batch command "passwd?user=acme&password=...".
         return (string) preg_replace_callback(

@@ -22,8 +22,9 @@ abstract class WhmException extends RuntimeException
     }
 
     /**
-     * A message you can show to your own customers. It never names the server,
-     * the connection, a function or another account; use getMessage() for logs.
+     * A message you can show to your own customers. This package never names the
+     * server, the connection or a function in it; use getMessage() for logs. Only
+     * UapiCallFailed passes on cPanel's own words, which it writes for the account's user.
      */
     public function publicMessage(): string
     {

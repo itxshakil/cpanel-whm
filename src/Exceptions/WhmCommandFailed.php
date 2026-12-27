@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Itxshakil\CpanelWhm\Exceptions;
 
+use Itxshakil\CpanelWhm\Support\Redactor;
 use Itxshakil\CpanelWhm\WhmResponse;
 
 /**
@@ -37,7 +38,7 @@ class WhmCommandFailed extends WhmException
         private readonly string $reason,
         private readonly WhmResponse $response,
     ) {
-        parent::__construct("WHM {$function} failed: {$reason}");
+        parent::__construct("WHM {$function} failed: ".Redactor::redactString($reason));
     }
 
     public static function from(string $function, WhmResponse $response): static
@@ -51,7 +52,7 @@ class WhmCommandFailed extends WhmException
      */
     public function redacted(): static
     {
-        return new static($this->function, $this->reason, $this->response->redacted());
+        return new static($this->function, Redactor::redactString($this->reason), $this->response->redacted());
     }
 
     /**

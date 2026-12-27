@@ -33,13 +33,13 @@ class UserCron extends UserModule
 
     /**
      * @param  string  $schedule  five fields: minute, hour, day, month, weekday
-     * @return string the new job's key, for update() and remove()
+     * @return string the new job's key, for update() and delete()
      *
      * @throws InvalidArgumentException when the schedule or command isn't one crontab line
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function add(string $schedule, string $command): string
+    public function add(string $schedule, string $command): ?string
     {
         return self::check('add_line', $this->user->api2('Cron', 'add_line', self::line($schedule, $command)));
     }
@@ -52,13 +52,13 @@ class UserCron extends UserModule
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function update(CronJob|string $job, string $schedule, string $command): string
+    public function update(CronJob|string $job, string $schedule, string $command): ?string
     {
         return self::check('edit_line', $this->user->api2('Cron', 'edit_line', ['linekey' => self::key($job), ...self::line($schedule, $command)]));
     }
 
     /**
-     * Remove a job. cPanel removes by line number, so the job is looked up again
+     * Delete a job. cPanel deletes by line number, so the job is looked up again
      * first: its number may have changed since it was listed. Returns false when
      * it was gone already.
      *
@@ -67,7 +67,7 @@ class UserCron extends UserModule
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function remove(CronJob|string $job): bool
+    public function delete(CronJob|string $job): bool
     {
         $key = self::key($job);
         $current = $this->list()->first(static fn (CronJob $listed): bool => $listed->key === $key);
@@ -106,11 +106,11 @@ class UserCron extends UserModule
     }
 
     /**
-     * The changed line's key.
+     * The changed line's key, when cPanel gave one.
      *
      * @throws UapiCallFailed
      */
-    private static function check(string $function, UapiResult $result): string
+    private static function check(string $function, UapiResult $result): ?string
     {
         $rows = self::rows($result->data);
 
@@ -118,6 +118,6 @@ class UserCron extends UserModule
             throw new UapiCallFailed('Cron', $function, new UapiResult(false, $rows, [Value::string($rows[0]['statusmsg'] ?? null) ?? 'cPanel did not say whether the crontab was changed.']));
         }
 
-        return Value::string($rows[0]['linekey'] ?? null) ?? '';
+        return Value::string($rows[0]['linekey'] ?? null);
     }
 }

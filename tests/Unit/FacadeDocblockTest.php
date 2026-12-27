@@ -27,7 +27,7 @@ final class FacadeDocblockTest extends TestCase
         $documented = $matches[1];
 
         // Defined on the facade itself, or plumbing that isn't reached through it.
-        $skip = ['__construct', '__call', 'setContainer', 'fake'];
+        $skip = ['__construct', '__call', 'setContainer', 'fake', 'signedInAs'];
 
         $missing = [];
 

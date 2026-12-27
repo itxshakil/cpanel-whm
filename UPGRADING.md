@@ -12,8 +12,12 @@ Most apps need no change. Check these:
 - **The package requires Laravel's components instead of `laravel/framework`.**
   Nothing changes in a Laravel app.
 - **For `WHM_READ_ONLY`**, nothing is needed: the switch is a new top-level key, so it also works with a config you published earlier.
+- **More is masked in events, logs, `whm:call` and `whm:record`**: the text of files, web app variables, SSH passphrases and logins inside addresses.
+  Calls that carry them are sent as POST. What your code gets back is unchanged.
+- **A cPanel API 2 call that never ran now throws `UapiCallFailed`**, also through `Whm::call('cpanel', ...)`.
+  It used to come back looking like an empty result.
 - **If you extended `Modules\CpanelUser`** and override `uapi()`, add its new `?int $timeout = null` parameter.
-- **If you implement `Contracts\WhmClient` yourself**, add `callJson()` and `signedInAs()`.
+- **If you implement `Contracts\WhmClient` yourself**, add the new methods.
 - **If you build `CpanelUser` yourself**, use `Whm::asUser()` instead.
 
 You can delete your own code for read-only servers (`'read_only' => true`), file uploads (`asUser()->files()`), customer-safe messages (`publicMessage()`) and free usernames (`accounts()->suggestUsername()`).

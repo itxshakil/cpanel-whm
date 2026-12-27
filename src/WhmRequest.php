@@ -56,6 +56,16 @@ final readonly class WhmRequest
      */
     public function redactedParams(): array
     {
-        return Redactor::redact($this->params);
+        return $this->carriesFile() ? Redactor::redactFile($this->params) : Redactor::redact($this->params);
+    }
+
+    /**
+     * Whether the call reads or writes a file's text.
+     *
+     * @internal
+     */
+    public function carriesFile(): bool
+    {
+        return in_array('Fileman', [$this->params['cpanel.module'] ?? null, $this->params['cpanel_jsonapi_module'] ?? null], true);
     }
 }

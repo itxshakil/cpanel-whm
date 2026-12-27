@@ -105,7 +105,7 @@ $files->read('public_html/robots.txt');
 $files->write('public_html/robots.txt', "User-agent: *\n");
 $files->upload('/tmp/site.zip', 'public_html');        // or an Upload::fromContents(...)
 $files->extract('public_html/site.zip', 'public_html');
-$files->trash('public_html/old', 'public_html/site.zip');
+$files->trash(['public_html/old', 'public_html/site.zip']);
 ```
 
 Paths are relative to the home directory unless they start with `/`. They are sent as given, so check any part that comes from a visitor. An upload cPanel refuses (a virus, a full disk, a file that exists) throws `UapiCallFailed` with its reason. `delete()` and `trash()` refuse the home directory itself, anything outside it, and paths with `..`.
@@ -124,14 +124,16 @@ $apps->find($app->name)?->status;
 
 $cron = Whm::asUser('acme')->cron();
 $key = $cron->add('0 3 * * *', 'php ~/backup.php');
-$cron->remove($key);                                   // or a CronJob from $cron->list()
+$cron->delete($key);                                   // or a CronJob from $cron->list()
 
-Whm::asUser('acme')->ftp()->create('deploy@acme.example', $password, 'public_html');
+Whm::asUser('acme')->ftp()->create('deploy@acme.example', 'public_html')->password;   // generated when you pass none
 Whm::asUser('acme')->backups()->toScp('backup.example', keyName: 'nightly', directory: '/backups');
 Whm::asUser('acme')->resourceUsage();                  // Collection<ResourceUsage>
 ```
 
-Cron jobs use cPanel API 2. cPanel has deprecated it, but UAPI has no cron functions.
+Cron jobs use cPanel API 2. cPanel has deprecated it, but UAPI has no cron functions. For another API 2 function, use `Whm::asUser('acme')->api2('Module', 'function', [...])`; its rows are in `->data`.
+
+Web apps need cPanel & WHM 138, and `files()->delete()` needs 136. On an older server they fail with cPanel's own error.
 
 ## Sessions
 

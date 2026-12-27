@@ -168,30 +168,30 @@ final class CpanelTransport implements Transport
     {
         $url = parse_url($session->url);
         $token = $session->securityToken;
+        $scheme = $config->usesTls() ? 'https' : 'http';
+        $port = $scheme === 'https' ? 2083 : 2082;
 
-        if (! is_array($url) || ! isset($url['scheme'], $url['host']) || $token === null || preg_match('#^/cpsess\d+$#D', $token) !== 1) {
+        if (! is_array($url) || $token === null || preg_match('#^/cpsess\d+$#D', $token) !== 1
+            || ($url['scheme'] ?? null) !== $scheme || ($url['port'] ?? $port) !== $port) {
             throw WhmHttpError::noSession($this->user);
         }
 
-        // The login must not be sent in the clear when WHM itself is called over TLS.
-        if ($config->usesTls() && $url['scheme'] !== 'https') {
-            throw WhmHttpError::noSession($this->user);
-        }
-
+        // Only the path is taken from WHM's answer. The login and everything sent
+        // with it go to the host this connection was set up for, and nowhere else.
+        $base = "{$scheme}://{$config->host}:{$port}";
+        $login = $base.($url['path'] ?? '/').(isset($url['query']) ? "?{$url['query']}" : '');
         $cookies = new CookieJar;
 
         $response = PendingRequests::send($config, 'cPanel sign-in', fn (): Response => PendingRequests::make($this->http, $config, null)
             ->withoutRedirecting()
             ->withOptions(['cookies' => $cookies])
-            ->get($session->url), self::address($session->url), true);
+            ->get($login), self::address($base), true);
 
         if ($response->status() >= 400) {
             throw WhmHttpError::noSession($this->user, $response->status());
         }
 
-        $port = isset($url['port']) ? ":{$url['port']}" : '';
-
-        return ["{$url['scheme']}://{$url['host']}{$port}{$token}", $cookies];
+        return [$base.$token, $cookies];
     }
 
     /**
