@@ -114,6 +114,12 @@ Paths are relative to the home directory unless they start with `/`. They are se
 ## Domains, web apps, cron and FTP
 
 ```php
+foreach (Whm::asUser('acme')->domains()->all() as $domain) {   // main, addon, sub and parked, in one call
+    $domain->domain;                                   // "shop.example"
+    $domain->type;                                     // "addon"
+    $domain->folder();                                 // "shop", ready for files(); null when it is outside the home directory
+}
+
 Whm::asUser('acme')->domains()->addAlias('acme.net');
 Whm::asUser('acme')->domains()->addAddon('shop.example', 'shop', 'shop.example');
 
@@ -133,6 +139,8 @@ Whm::asUser('acme')->resourceUsage();                  // Collection<ResourceUsa
 ```
 
 Cron jobs use cPanel API 2. cPanel has deprecated it, but UAPI has no cron functions. For another API 2 function, use `Whm::asUser('acme')->api2('Module', 'function', [...])`; its rows are in `->data`.
+
+In a queued job, give the slow calls a timeout below the job's own: `stageFromGit(..., timeout: 90)` (300 seconds by default), `stageFromArchive()`, `deploy()` and `redeploy()`. Signing in uses the connection's timeout, which `Whm::timeout(15)->asUser('acme')` lowers.
 
 Web apps need cPanel & WHM 138, and `files()->delete()` needs 136. On an older server they fail with cPanel's own error.
 

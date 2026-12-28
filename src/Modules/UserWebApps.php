@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Itxshakil\CpanelWhm\Modules;
 
 use Illuminate\Support\Collection;
+use InvalidArgumentException;
 use Itxshakil\CpanelWhm\Data\UapiResult;
 use Itxshakil\CpanelWhm\Data\Value;
 use Itxshakil\CpanelWhm\Data\WebApp;
@@ -53,18 +54,22 @@ class UserWebApps extends UserModule
      *
      * @param  string  $archive  relative to the home directory
      * @param  string|null  $parentDomain  the app is served at <name>.<parent domain>
+     * @param  int|null  $timeout  seconds; STAGE_TIMEOUT when null. In a queued job, stay below its own limit
      *
+     * @throws InvalidArgumentException when $timeout is below 1
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function stageFromArchive(string $name, string $archive, ?string $parentDomain = null): WebApp
+    public function stageFromArchive(string $name, string $archive, ?string $parentDomain = null, ?int $timeout = null): WebApp
     {
-        return $this->stage(['name' => $name, 'source_type' => 'zip', 'source' => $archive, 'parent' => $parentDomain]);
+        return $this->stage(['name' => $name, 'source_type' => 'zip', 'source' => $archive, 'parent' => $parentDomain], $timeout);
     }
 
     /**
      * @param  string|null  $sshKeyName  one of the account's SSH keys, for a git@ address
+     * @param  int|null  $timeout  seconds; STAGE_TIMEOUT when null. In a queued job, stay below its own limit
      *
+     * @throws InvalidArgumentException when $timeout is below 1
      * @throws UapiCallFailed
      * @throws WhmException
      */
@@ -75,8 +80,9 @@ class UserWebApps extends UserModule
         ?string $parentDomain = null,
         ?string $sshKeyName = null,
         #[SensitiveParameter] ?string $sshKeyPassphrase = null,
+        ?int $timeout = null,
     ): WebApp {
-        return $this->stage(['name' => $name, 'source_type' => 'git', 'source' => $repository, 'branch' => $branch, 'parent' => $parentDomain, 'ssh_key_name' => $sshKeyName, 'sshkeypass' => $sshKeyPassphrase]);
+        return $this->stage(['name' => $name, 'source_type' => 'git', 'source' => $repository, 'branch' => $branch, 'parent' => $parentDomain, 'ssh_key_name' => $sshKeyName, 'sshkeypass' => $sshKeyPassphrase], $timeout);
     }
 
     /**
@@ -100,12 +106,14 @@ class UserWebApps extends UserModule
      * Build and start the app in the background. This signs in to cPanel: started
      * through WHM, the first app of an account never gets its container.
      *
+     * @param  int|null  $timeout  seconds for the call itself; signing in uses the connection's timeout
+     *
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function deploy(string $name): UapiResult
+    public function deploy(string $name, ?int $timeout = null): UapiResult
     {
-        return $this->user->session()->uapi('WebApp', 'deploy', ['name' => $name]);
+        return $this->user->session()->uapi('WebApp', 'deploy', ['name' => $name], $timeout);
     }
 
     /**
@@ -114,9 +122,9 @@ class UserWebApps extends UserModule
      * @throws UapiCallFailed
      * @throws WhmException
      */
-    public function redeploy(string $name, #[SensitiveParameter] ?string $sshKeyPassphrase = null): UapiResult
+    public function redeploy(string $name, #[SensitiveParameter] ?string $sshKeyPassphrase = null, ?int $timeout = null): UapiResult
     {
-        return $this->user->session()->uapi('WebApp', 'redeploy', ['name' => $name, 'sshkeypass' => $sshKeyPassphrase]);
+        return $this->user->session()->uapi('WebApp', 'redeploy', ['name' => $name, 'sshkeypass' => $sshKeyPassphrase], $timeout);
     }
 
     /**
@@ -177,9 +185,13 @@ class UserWebApps extends UserModule
     /**
      * @param  array<string, mixed>  $params
      */
-    private function stage(#[SensitiveParameter] array $params): WebApp
+    private function stage(#[SensitiveParameter] array $params, ?int $timeout): WebApp
     {
-        $result = $this->user->uapi('WebApp', 'stage', $params, self::STAGE_TIMEOUT);
+        if ($timeout !== null && $timeout < 1) {
+            throw new InvalidArgumentException("A staging timeout must be at least 1 second, {$timeout} given.");
+        }
+
+        $result = $this->user->uapi('WebApp', 'stage', $params, $timeout ?? self::STAGE_TIMEOUT);
 
         return WebApp::fromArray($result->toArray(), $result->warnings);
     }

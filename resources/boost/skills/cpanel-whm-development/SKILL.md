@@ -30,7 +30,7 @@ $hosting->update(['username' => $created->username]);   // WHM may have changed 
 // $created->password is available now only: send it once, never log it.
 ```
 
-`createOrRecover()` handles a timeout after WHM did the work. In a job, still make the job unique per order.
+`createOrRecover()` handles a timeout, a 5xx or a cut-off answer after WHM did the work. In a job, still make the job unique per order.
 
 ## Publish files to an account
 

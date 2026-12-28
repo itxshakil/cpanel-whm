@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Itxshakil\CpanelWhm\Modules;
 
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -25,6 +26,7 @@ use Itxshakil\CpanelWhm\Exceptions\NoUsernameAvailable;
 use Itxshakil\CpanelWhm\Exceptions\WhmCommandFailed;
 use Itxshakil\CpanelWhm\Exceptions\WhmConnectionFailed;
 use Itxshakil\CpanelWhm\Exceptions\WhmException;
+use Itxshakil\CpanelWhm\Exceptions\WhmHttpError;
 use Itxshakil\CpanelWhm\Exceptions\WhmPermissionDenied;
 use Itxshakil\CpanelWhm\Support\Filter;
 use Itxshakil\CpanelWhm\Support\Passwords;
@@ -51,6 +53,9 @@ class Accounts extends Module
     private const string REFUSED_CHANGE = '/\byou (?:cannot|can not|can\'t|may not|do not have permission to|are not (?:allowed|permitted|authorized) to)\b/i';
 
     private const int SUGGESTION_ATTEMPTS = 10;
+
+    /** Seconds the WHM server's clock may run behind this one. */
+    private const int CLOCK_SKEW = 300;
 
     /**
      * Create an account. The username is checked against cPanel's rules first.
@@ -90,49 +95,82 @@ class Accounts extends Module
 
     /**
      * create(), made safe to call from a job that may time out. createacct can
-     * take minutes; when the connection drops after the request was sent
-     * (WhmConnectionFailed::mayHaveReachedServer()), WHM may have created the
-     * account anyway. In that case the account is looked up: if it exists with
-     * the requested domain it is returned with $recovered = true and the
+     * take minutes, and WHM may have created the account although no usable
+     * answer came back: the connection dropped after the request was sent
+     * (WhmConnectionFailed::mayHaveReachedServer()), a proxy answered HTTP 5xx,
+     * or the answer was cut short. The account is then looked up: if it exists
+     * with the requested domain it is returned with $recovered = true and the
      * password the request carried, and AccountCreated fires as usual.
      *
-     * The original WhmConnectionFailed is rethrown when nothing could have
-     * reached WHM, when no account was found (a retry is safe), or when the
-     * name belongs to an account with another domain.
+     * An account that was there before the call is never returned: its owner's
+     * password isn't the one in this request.
+     *
+     * The original exception is rethrown when nothing could have reached WHM,
+     * when no account was found, when the name belongs to another domain or an
+     * older account, or when the lookup failed too.
+     *
+     * @param  int|null  $timeout  seconds for createacct; see create()
      *
      * @throws InvalidUsername
+     * @throws InvalidArgumentException when $timeout is below 1
      * @throws WhmException
      */
-    public function createOrRecover(NewAccount $account): CreatedAccount
+    public function createOrRecover(NewAccount $account, ?int $timeout = null): CreatedAccount
     {
         // The password must be known before sending, so a recovered account can hand it back.
         $password = $account->givenPassword() ?? Passwords::generate();
         $account = $account->withPassword($password);
+        $startedAt = CarbonImmutable::now();
 
         try {
-            return $this->create($account);
-        } catch (WhmConnectionFailed $whmConnectionFailed) {
-            if (! $whmConnectionFailed->mayHaveReachedServer()) {
-                throw $whmConnectionFailed;
-            }
-
-            $params = $account->toParams();
-            $username = is_string($params['username'] ?? null) ? $params['username'] : '';
-            $domain = is_string($params['domain'] ?? null) ? $params['domain'] : null;
-
-            // Uncached: a cached "no such account" from before the call would hide the new one.
-            $existing = $this->client->withoutCache()->accounts()->find($username);
-
-            if (! $existing instanceof Account || ($domain !== null && mb_strtolower($existing->domain) !== $domain)) {
-                throw $whmConnectionFailed;
-            }
-
+            return $this->create($account, $timeout);
+        } catch (WhmConnectionFailed|WhmHttpError $exception) {
+            $existing = $this->madeByLostCall($account, $exception, $startedAt) ?? throw $exception;
             $created = CreatedAccount::recovered($existing, $password);
 
             $this->client->dispatch(new AccountCreated($this->client->config()->name, $created->withoutPassword()));
 
             return $created;
         }
+    }
+
+    /**
+     * The account a createacct without a usable answer made after all, or null.
+     */
+    private function madeByLostCall(NewAccount $account, WhmConnectionFailed|WhmHttpError $exception, CarbonImmutable $startedAt): ?Account
+    {
+        // An unreadable answer comes with a status below 400; 4xx means WHM refused the request.
+        $mayHaveRun = $exception instanceof WhmConnectionFailed
+            ? $exception->mayHaveReachedServer()
+            : $exception->status() >= 500 || $exception->status() < 400;
+
+        if (! $mayHaveRun) {
+            return null;
+        }
+
+        $params = $account->toParams();
+        $username = is_string($params['username'] ?? null) ? $params['username'] : '';
+        $domain = is_string($params['domain'] ?? null) ? $params['domain'] : null;
+
+        try {
+            // Uncached: a cached "no such account" from before the call would hide the new one.
+            $existing = $this->client->withoutCache()->accounts()->find($username);
+        } catch (WhmException) {
+            // The first error says what matters: WHM may have made the account.
+            return null;
+        }
+
+        if (! $existing instanceof Account || ($domain !== null && mb_strtolower($existing->domain) !== $domain)) {
+            return null;
+        }
+
+        // A lost connection without a date was always taken as ours. A 5xx can come from a
+        // proxy that never passed the call on, so there the date has to prove it.
+        if (! $existing->createdAt instanceof CarbonImmutable) {
+            return $exception instanceof WhmConnectionFailed ? $existing : null;
+        }
+
+        return $existing->createdAt->lessThan($startedAt->subSeconds(self::CLOCK_SKEW)) ? null : $existing;
     }
 
     /**
