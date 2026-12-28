@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-28
+
+### Fixed
+- The upgrade guide says the read-only switch is off by default, and what to do before deleting your own read-only code.
+- The README says when a cPanel session call is repeated.
+
+### Security
+- `dump()`, `dd()`, `var_dump()` and `print_r()` mask secrets in `WhmResponse` and `UapiResult`. `dump()` and `dd()` also mask them in failed calls.
+- A bad connection setting no longer puts the API token in the stack trace.
+
 ## [1.0.0] - 2026-12-27
 
 The first stable release. Only a major version breaks the public API from here on. [UPGRADING.md](UPGRADING.md) lists what to check when you come from 0.5.
