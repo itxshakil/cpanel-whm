@@ -5,10 +5,11 @@ name: Labeler
 # so it could drop the "type: …" label the title autolabeler had just added,
 # and release-drafter then filed the PR under the wrong section.
 #
-# pull_request_target so PRs from forks get labels too. Safe here: no step
-# checks out or runs the PR's code. "edited" re-labels a retitled PR.
+# GitHub blocks pull_request_target on public repositories by default, and a
+# fork's token can't write labels on pull_request, so fork PRs are labelled by
+# hand. "edited" re-labels a retitled PR.
 on:
-    pull_request_target:
+    pull_request:
         types: [opened, reopened, synchronize, edited]
 
 # One run at a time per PR, so a quick push after opening can't race either.
@@ -18,6 +19,7 @@ concurrency:
 
 jobs:
     label:
+        if: github.event.pull_request.head.repo.full_name == github.repository
         runs-on: ubuntu-latest
         permissions:
             contents: read
