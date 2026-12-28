@@ -33,4 +33,16 @@ Most apps need no change. Check these:
 - **If you implement `Contracts\WhmClient` yourself**, add the new methods.
 - **If you build `CpanelUser` yourself**, use `Whm::asUser()` instead.
 
-You can delete your own code for read-only servers (`'read_only' => true`), file uploads (`asUser()->files()`), customer-safe messages (`publicMessage()`) and free usernames (`accounts()->suggestUsername()`).
+You can delete your own code for file uploads (`asUser()->files()`), customer-safe messages (`publicMessage()`) and free usernames (`accounts()->suggestUsername()`).
+
+**Be careful before you delete your own read-only code.**
+The package's switch is **off** unless you turn it on.
+If your code refuses changes everywhere except production, set the same default first, or a staging app will start changing the real server:
+
+```php
+// config/cpanel-whm.php
+'read_only' => env('WHM_READ_ONLY', env('APP_ENV', 'production') !== 'production'),
+```
+
+If your own code already reads `WHM_READ_ONLY`, the package now reads it too and throws `ReadOnlyConnection` before your code runs.
+Catch that exception, or set `'read_only' => false` on the connection to keep only your own check.

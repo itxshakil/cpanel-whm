@@ -361,7 +361,9 @@ Read-only calls are retried after a connection error or HTTP 5xx, and `Whm::cach
 
 ### Retries
 
-Retries are **on by default**: a read-only call that fails with a connection error or an HTTP 5xx is tried **twice more**, 250 ms and then 500 ms later. A function that changes something (`createacct`, `suspendacct`, a batch, …) is sent once, whatever happens. That's why nothing is ever created twice.
+Retries are **on by default**: a read-only call that fails with a connection error or an HTTP 5xx is tried **twice more**, 250 ms and then 500 ms later. A function that changes something (`createacct`, `suspendacct`, a batch, …) is never retried after an error or a timeout. That's why nothing is ever created twice.
+
+One case is repeated: when a cPanel session (`asUser()->session()`) has ended, cPanel answers with a 401, a 403 or a redirect to its login page instead of running the call. The package signs in again and sends that call once more.
 
 That means a read against a server that's down can wait up to three times `WHM_TIMEOUT`. Turn retries down where that matters:
 

@@ -117,7 +117,7 @@ final readonly class ConnectionConfig implements JsonSerializable
      *
      * @throws InvalidConfiguration
      */
-    public static function fromArray(string $name, array $config): self
+    public static function fromArray(string $name, #[SensitiveParameter] array $config): self
     {
         $rawHost = self::string($config['host'] ?? null);
 

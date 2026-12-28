@@ -12,10 +12,13 @@ use Itxshakil\CpanelWhm\Data\CreatedToken;
 use Itxshakil\CpanelWhm\Data\LoginSession;
 use Itxshakil\CpanelWhm\Data\NewAccount;
 use Itxshakil\CpanelWhm\Data\RemoteServer;
+use Itxshakil\CpanelWhm\Data\UapiResult;
 use Itxshakil\CpanelWhm\Data\Upload;
+use Itxshakil\CpanelWhm\Exceptions\WhmCommandFailed;
 use Itxshakil\CpanelWhm\Transport\CpanelTransport;
 use Itxshakil\CpanelWhm\WhmClient;
 use Itxshakil\CpanelWhm\WhmRequest;
+use Itxshakil\CpanelWhm\WhmResponse;
 use Symfony\Component\VarDumper\Cloner\AbstractCloner;
 
 /**
@@ -38,9 +41,11 @@ final class DumpCasters
         LoginSession::class,
         NewAccount::class,
         RemoteServer::class,
+        UapiResult::class,
         Upload::class,
         WhmClient::class,
         WhmRequest::class,
+        WhmResponse::class,
     ];
 
     public static function register(): void
@@ -53,5 +58,17 @@ final class DumpCasters
         foreach (self::CLASSES as $class) {
             AbstractCloner::$defaultCasters[$class] ??= static fn (object $object): array => method_exists($object, '__debugInfo') ? (array) $object->__debugInfo() : [];
         }
+
+        // An exception keeps its message, file and trace. Only WHM's own words
+        // are masked here; the response inside it has its own caster.
+        AbstractCloner::$defaultCasters[WhmCommandFailed::class] ??= static function (WhmCommandFailed $exception, array $properties): array {
+            $reason = "\0".WhmCommandFailed::class."\0reason";
+
+            if (is_string($properties[$reason] ?? null)) {
+                $properties[$reason] = Redactor::redactString($properties[$reason]);
+            }
+
+            return $properties;
+        };
     }
 }

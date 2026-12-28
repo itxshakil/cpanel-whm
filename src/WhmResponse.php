@@ -34,6 +34,19 @@ final readonly class WhmResponse
     }
 
     /**
+     * What print_r(), var_dump() and dd() show: secrets are masked. Read the
+     * properties for the real values.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        $safe = $this->redacted();
+
+        return ['data' => $safe->data, 'metadata' => $safe->metadata, 'status' => $safe->status];
+    }
+
+    /**
      * A copy with secrets masked: new API tokens, login URLs, passwords.
      * Events carry this copy; the caller gets the real response.
      */
