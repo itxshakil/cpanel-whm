@@ -12,7 +12,7 @@ try {
 } catch (WhmConnectionFailed $e) {
     // $e->mayHaveReachedServer(): WHM stopped answering after the call was sent,
     // so check whether the account exists before creating it again.
-    // Accounts::createOrRecover() does that check for you.
+    // Accounts::createOrRecover() does that check for you, after a 5xx or cut-off answer too.
 } catch (WhmException $e) {
     report($e);
 }
@@ -26,13 +26,30 @@ try {
 | `WhmCommandFailed` | `metadata.result = 0` | Depends on `reason()`. |
 | `WhmPermissionDenied` (extends `WhmCommandFailed`) | The token's ACL doesn't allow the function | No: grant the privilege. |
 | `AccountNotFound` (extends `WhmCommandFailed`) | The named cPanel account doesn't exist ("You do not have a user named …", "Account does not exist") | No. In a retried job, "already gone" may count as done. |
-| `UapiCallFailed` | The cPanel function failed inside a successful `uapi_cpanel` or `cpanel` call, including raw `Whm::call()` | Depends on `errors()`. |
+| `UapiCallFailed` | The cPanel function failed inside a successful `uapi_cpanel` or `cpanel` call, including raw `Whm::call()` | Depends on `failure()`, below. |
 | `InvalidUsername` | A local username rule failed | No. |
 | `NoUsernameAvailable` | `accounts()->suggestUsername()` found no free name | Ask for another name. |
 | `InvalidConfiguration` | Missing host/token, unknown connection, cPanel port | No. |
 | `AccountChangeRefused` (extends `WhmCommandFailed`) | `accounts()->modify()`: WHM reported success, but a warning says it refused a change | No. Other changes in the call may have been made. |
 | `ReadOnlyConnection` | The connection is read-only and the call would change something. Nothing was sent | No. |
 | `StrayWhmCall` | `Whm::fake()` got a call it has no answer for | Test setup. |
+
+## Why a UAPI call failed
+
+cPanel answers with a sentence. `failure()` reads the common ones, so you don't have to match strings:
+
+```php
+try {
+    $files = Whm::asUser('acme')->files()->list('uploads');
+} catch (UapiCallFailed $e) {
+    $files = match ($e->failure()) {
+        UapiFailure::Missing => collect(),      // no such file, folder, domain, ...
+        default => throw $e,                    // AlreadyExists, LimitReached, FeatureDisabled, Unknown
+    };
+}
+```
+
+It knows cPanel's English wording. Another language or a new wording gives `Unknown`, so always handle that one.
 
 ## Warnings on success
 

@@ -6,6 +6,7 @@ namespace Itxshakil\CpanelWhm\Exceptions;
 
 use Itxshakil\CpanelWhm\Data\UapiResult;
 use Itxshakil\CpanelWhm\Data\Value;
+use Itxshakil\CpanelWhm\Enums\UapiFailure;
 use Itxshakil\CpanelWhm\Support\Redactor;
 use Itxshakil\CpanelWhm\WhmResponse;
 use SensitiveParameter;
@@ -109,6 +110,15 @@ final class UapiCallFailed extends WhmException
     public function errors(): array
     {
         return $this->result->errors;
+    }
+
+    /**
+     * What kind of refusal this was, read from cPanel's English wording; Unknown
+     * when it isn't recognised.
+     */
+    public function failure(): UapiFailure
+    {
+        return UapiFailure::fromMessage(implode(' ', $this->result->errors));
     }
 
     public function result(): UapiResult

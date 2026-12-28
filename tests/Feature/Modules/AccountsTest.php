@@ -104,7 +104,7 @@ final class AccountsTest extends TestCase
         Event::fake([AccountCreated::class]);
         $fake = Whm::fake([
             'createacct' => Whm::connectionError('cURL error 28: Operation timed out after 120000 milliseconds with 0 bytes received'),
-            'accountsummary' => Whm::response(['acct' => [Responses::account(['user' => 'acme', 'domain' => 'acme.example'])]]),
+            'accountsummary' => Whm::response(['acct' => [Responses::account(['user' => 'acme', 'domain' => 'acme.example', 'unix_startdate' => time()])]]),
         ]);
 
         $account = Whm::accounts()->createOrRecover(new NewAccount(username: 'acme', domain: 'Acme.Example'));

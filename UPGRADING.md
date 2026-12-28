@@ -1,5 +1,14 @@
 # Upgrading
 
+## From 1.0 to 1.1
+
+Nothing breaks. Two things to know:
+
+- **`accounts()->createOrRecover()` no longer returns an account that existed before the call.**
+  It compares WHM's creation date with the start of the call.
+  If a test of yours fakes `accountsummary` for it, give the row a current `unix_startdate`.
+- **If you extended `UserWebApps` or `Accounts`**, `stageFromArchive()`, `stageFromGit()`, `deploy()`, `redeploy()` and `createOrRecover()` have a new optional last parameter, `?int $timeout`.
+
 ## From 0.5 to 1.0
 
 ```bash

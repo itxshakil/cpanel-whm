@@ -18,7 +18,7 @@ A failed call always throws a `WhmException`, and arguments that can't be right 
 | Method | WHM function | Returns |
 | --- | --- | --- |
 | `create(NewAccount $account, ?int $timeout = null)` | `createacct` (POST; at least 120 s unless you pass `$timeout`, e.g. below your queue's `retry_after`) | `CreatedAccount` |
-| `createOrRecover(NewAccount $account)` | `createacct`; after a timeout that may have reached WHM, `accountsummary` | `CreatedAccount` (`recovered` is true when it was found afterwards) |
+| `createOrRecover(NewAccount $account, ?int $timeout = null)` | `createacct`; after a timeout that may have reached WHM, an HTTP 5xx or an unreadable answer, `accountsummary` | `CreatedAccount` (`recovered` is true when it was found afterwards). An account that existed before the call is never returned |
 | `list(?Filter $filter = null)` | `listaccts` | `Collection<Account>` |
 | `search(string $term, SearchType $by = User, bool $exact = false)` | `listaccts` | `Collection<Account>` |
 | `find(string $user)` | `accountsummary` | `?Account` (null when it does not exist) |
