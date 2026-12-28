@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-28
+
+### Added
+- `asUser()->domains()->all()`: every domain of an account with its type and folder, in one call. `HostedDomain::folder()` is relative to the home directory, wherever that is.
+- `UapiCallFailed::failure()` says what kind of refusal it was: `Missing`, `AlreadyExists`, `LimitReached`, `FeatureDisabled` or `Unknown`.
+- A `timeout` parameter on `createOrRecover()` and on `webApps()->stageFromArchive()`, `stageFromGit()`, `deploy()` and `redeploy()`.
+
+### Fixed
+- `createOrRecover()` also looks for the account after an HTTP 5xx or an answer that was cut short.
+- `createOrRecover()` never returns an account that existed before the call.
+- When the lookup in `createOrRecover()` fails too, the first error is thrown. The second one could say a retry was safe when it wasn't.
+
 ## [1.0.1] - 2026-12-28
 
 ### Fixed
