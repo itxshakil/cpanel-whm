@@ -11,19 +11,26 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Itxshakil\CpanelWhm\Data\NewAccount;
+use Itxshakil\CpanelWhm\Data\UapiResult;
 use Itxshakil\CpanelWhm\Enums\HttpMethod;
 use Itxshakil\CpanelWhm\Events\AccountCreated;
 use Itxshakil\CpanelWhm\Events\WhmRequestFailed;
 use Itxshakil\CpanelWhm\Events\WhmRequestSending;
 use Itxshakil\CpanelWhm\Events\WhmResponseReceived;
+use Itxshakil\CpanelWhm\Exceptions\InvalidConfiguration;
 use Itxshakil\CpanelWhm\Exceptions\TransportFailure;
 use Itxshakil\CpanelWhm\Exceptions\UapiCallFailed;
 use Itxshakil\CpanelWhm\Exceptions\WhmCommandFailed;
 use Itxshakil\CpanelWhm\Exceptions\WhmConnectionFailed;
+use Itxshakil\CpanelWhm\Exceptions\WhmPermissionDenied;
 use Itxshakil\CpanelWhm\Facades\Whm;
+use Itxshakil\CpanelWhm\Support\ConnectionConfig;
 use Itxshakil\CpanelWhm\Tests\Fixtures\Responses;
 use Itxshakil\CpanelWhm\Tests\TestCase;
+use Itxshakil\CpanelWhm\WhmResponse;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\VarDumper\Cloner\VarCloner;
+use Symfony\Component\VarDumper\Dumper\CliDumper;
 
 /**
  * Secrets must never reach a URL, an event, a log or an exception chain.
@@ -330,5 +337,71 @@ final class SecretHandlingTest extends TestCase
         } catch (WhmConnectionFailed $whmConnectionFailed) {
             self::assertFalse($whmConnectionFailed->mayHaveReachedServer());
         }
+    }
+
+    #[Test]
+    public function dumping_a_response_shows_no_secret(): void
+    {
+        $response = new WhmResponse(['token' => 'SECRET-TOKEN-123', 'name' => 'deploy'], ['result' => 1, 'reason' => 'OK']);
+        $result = new UapiResult(true, ['password' => 'hunter2', 'user' => 'acme']);
+
+        foreach ([$this->dumped($response), print_r($response, true)] as $dump) {
+            self::assertStringNotContainsString('SECRET-TOKEN-123', $dump);
+            self::assertStringContainsString('deploy', $dump);
+        }
+
+        foreach ([$this->dumped($result), print_r($result, true)] as $dump) {
+            self::assertStringNotContainsString('hunter2', $dump);
+            self::assertStringContainsString('acme', $dump);
+        }
+
+        // Only what is printed is masked: the caller still reads the real values.
+        self::assertSame('SECRET-TOKEN-123', $response->get('token'));
+        self::assertSame('hunter2', $result->get('password'));
+    }
+
+    #[Test]
+    public function dumping_a_failed_call_shows_no_secret_but_keeps_the_reason(): void
+    {
+        $response = new WhmResponse(['token' => 'SECRET-TOKEN-123'], ['result' => 0, 'reason' => 'Bad login https://acme:hunter2@example.com']);
+        $result = new UapiResult(false, ['password' => 'hunter2'], ['Bad login https://acme:hunter2@example.com']);
+
+        // On lines without a secret: a dumped exception quotes the source line that made it.
+        $exceptions = [
+            WhmCommandFailed::from('batch', $response),
+            WhmPermissionDenied::from('batch', $response),
+            new UapiCallFailed('Email', 'add_pop', $result),
+        ];
+
+        foreach ($exceptions as $exception) {
+            $dump = $this->dumped($exception);
+
+            self::assertStringNotContainsString('SECRET-TOKEN-123', $dump, $exception::class);
+            self::assertStringNotContainsString('hunter2', $dump, $exception::class);
+            self::assertStringContainsString('Bad login', $dump, $exception::class);
+        }
+    }
+
+    #[Test]
+    public function a_bad_setting_does_not_put_the_token_in_the_stack_trace(): void
+    {
+        $previous = ini_set('zend.exception_ignore_args', '0');
+
+        try {
+            ConnectionConfig::fromArray('main', ['host' => 'server.example.com', 'token' => 'SECRET-TOKEN-123', 'ca_bundle' => '/no/such/file.pem']);
+            self::fail('Expected InvalidConfiguration');
+        } catch (InvalidConfiguration $invalidConfiguration) {
+            $arguments = array_column($invalidConfiguration->getTrace(), 'args');
+
+            self::assertNotSame([], $arguments);
+            self::assertStringNotContainsString('SECRET-TOKEN-123', print_r(array_slice($arguments, 0, 2), true));
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $previous);
+        }
+    }
+
+    private function dumped(mixed $value): string
+    {
+        return (string) (new CliDumper)->dump((new VarCloner)->cloneVar($value), true);
     }
 }

@@ -41,6 +41,26 @@ final readonly class UapiResult
         );
     }
 
+    /**
+     * What print_r(), var_dump() and dd() show: secrets are masked. Read the
+     * properties for the real values.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        $safe = $this->redacted();
+
+        return [
+            'successful' => $safe->successful,
+            'data' => $safe->data,
+            'errors' => $safe->errors,
+            'warnings' => $safe->warnings,
+            'messages' => $safe->messages,
+            'metadata' => $safe->metadata,
+        ];
+    }
+
     public function redacted(): self
     {
         return new self(
